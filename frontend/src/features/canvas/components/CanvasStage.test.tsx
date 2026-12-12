@@ -1,0 +1,289 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CanvasStage } from './CanvasStage'
+import { useCanvasStore } from '../../../stores/canvasStore'
+import type { CanvasObject } from '../../../types/canvas'
+
+const originalCaptureDescriptor = Object.getOwnPropertyDescriptor(
+  HTMLCanvasElement.prototype,
+  'setPointerCapture',
+)
+
+const stroke: CanvasObject = {
+  id: 'stroke',
+  type: 'freehand',
+  x: 0,
+  y: 0,
+  width: 100,
+  height: 0,
+  rotation: 0,
+  fill: 'transparent',
+  stroke: '#20211F',
+  strokeWidth: 2,
+  points: [0, 0, 0.2, 100, 0, 0.8],
+  pointsFormat: 'xy-pressure-v1',
+}
+
+describe('CanvasStage interactions', () => {
+  beforeEach(() => {
+    useCanvasStore.getState().reset([stroke])
+    useCanvasStore.getState().setActiveTool('eraser')
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    Object.defineProperty(HTMLCanvasElement.prototype, 'setPointerCapture', {
+      configurable: true,
+      value: vi.fn(),
+    })
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      disconnect() {}
+    })
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    if (originalCaptureDescriptor) {
+      Object.defineProperty(HTMLCanvasElement.prototype, 'setPointerCapture', originalCaptureDescriptor)
+    } else {
+      delete (HTMLCanvasElement.prototype as Partial<HTMLCanvasElement>).setPointerCapture
+    }
+  })
+
+  it('updates the zoom state for toolbar requests and respects zoom limits', () => {
+    useCanvasStore.getState().reset([])
+    render(<CanvasStage />)
+
+    window.dispatchEvent(new CustomEvent('whiteboard:zoom-by', { detail: { delta: 0.1 } }))
+    expect(useCanvasStore.getState().zoom).toBeCloseTo(1.1)
+
+    window.dispatchEvent(new CustomEvent('whiteboard:zoom-by', { detail: { delta: 50 } }))
+    expect(useCanvasStore.getState().zoom).toBe(3)
+
+    window.dispatchEvent(new CustomEvent('whiteboard:zoom-by', { detail: { delta: -50 } }))
+    expect(useCanvasStore.getState().zoom).toBe(0.2)
+  })
+
+  it('splits the stroke and records the complete gesture as one undoable change', () => {
+    const { container } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 50, clientY: -20, buttons: 1 })
+    fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 50, clientY: 20, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 50, clientY: 20 })
+
+    const fragments = useCanvasStore.getState().objects
+    expect(fragments).toHaveLength(2)
+    expect(fragments[0].points?.[fragments[0].points!.length - 3]).toBeCloseTo(40)
+    expect(fragments[1].points?.[0]).toBeCloseTo(60)
+
+    useCanvasStore.getState().undo()
+    expect(useCanvasStore.getState().objects).toEqual([stroke])
+    useCanvasStore.getState().redo()
+    expect(useCanvasStore.getState().objects).toEqual(fragments)
+  })
+
+  it('selects and moves a freehand path with an undoable transaction', () => {
+    useCanvasStore.getState().setActiveTool('select')
+    const { container } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    fireEvent.pointerDown(canvas, { pointerId: 2, clientX: 50, clientY: 0, buttons: 1 })
+    fireEvent.pointerMove(canvas, { pointerId: 2, clientX: 70, clientY: 20, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 2, clientX: 70, clientY: 20 })
+
+    expect(useCanvasStore.getState().objects[0].x).toBe(20)
+    expect(useCanvasStore.getState().objects[0].y).toBe(20)
+    useCanvasStore.getState().undo()
+    expect(useCanvasStore.getState().objects).toEqual([stroke])
+  })
+
+  it('creates a pressure-aware freehand object from a pencil gesture', () => {
+    useCanvasStore.getState().reset([])
+    useCanvasStore.getState().setActiveTool('pencil')
+    const { container } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    fireEvent.pointerDown(canvas, { pointerId: 3, clientX: 10, clientY: 15, buttons: 1 })
+    fireEvent.pointerMove(canvas, { pointerId: 3, clientX: 40, clientY: 25, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 3, clientX: 40, clientY: 25 })
+
+    const [created] = useCanvasStore.getState().objects
+    expect(created.type).toBe('freehand')
+    expect(created.pointsFormat).toBe('xy-pressure-v1')
+    expect(created.points).toHaveLength(6)
+    expect(created.points?.[0]).toBe(10)
+    expect(created.points?.[3]).toBe(40)
+  })
+
+  it('resizes a selected shape and stores the original geometry for undo', () => {
+    const rectangle: CanvasObject = {
+      id: 'rectangle',
+      type: 'rectangle',
+      x: 10,
+      y: 20,
+      width: 100,
+      height: 50,
+      rotation: 0,
+      fill: '#fff',
+      stroke: '#000',
+      strokeWidth: 1,
+    }
+    useCanvasStore.getState().reset([rectangle])
+    useCanvasStore.getState().setSelectedIds(['rectangle'])
+    useCanvasStore.getState().setActiveTool('select')
+    const { container } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    fireEvent.pointerDown(canvas, { pointerId: 4, clientX: 110, clientY: 70, buttons: 1 })
+    fireEvent.pointerMove(canvas, { pointerId: 4, clientX: 130, clientY: 90, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 4, clientX: 130, clientY: 90 })
+
+    expect(useCanvasStore.getState().objects[0].width).toBe(120)
+    expect(useCanvasStore.getState().objects[0].height).toBe(70)
+    useCanvasStore.getState().undo()
+    expect(useCanvasStore.getState().objects).toEqual([rectangle])
+  })
+
+  it('lassos objects whose centers are enclosed by the selection path', () => {
+    const inside: CanvasObject = {
+      id: 'inside',
+      type: 'rectangle',
+      x: 20,
+      y: 20,
+      width: 20,
+      height: 20,
+      rotation: 0,
+      fill: '#fff',
+      stroke: '#000',
+      strokeWidth: 1,
+    }
+    const outside = { ...inside, id: 'outside', x: 100, y: 100 }
+    useCanvasStore.getState().reset([inside, outside])
+    useCanvasStore.getState().setActiveTool('lasso')
+    const { container } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    fireEvent.pointerDown(canvas, { pointerId: 5, clientX: 0, clientY: 0, buttons: 1 })
+    fireEvent.pointerMove(canvas, { pointerId: 5, clientX: 80, clientY: 0, buttons: 1 })
+    fireEvent.pointerMove(canvas, { pointerId: 5, clientX: 80, clientY: 80, buttons: 1 })
+    fireEvent.pointerMove(canvas, { pointerId: 5, clientX: 0, clientY: 80, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 5, clientX: 0, clientY: 80 })
+
+    expect(useCanvasStore.getState().selectedIds).toEqual(['inside'])
+  })
+
+  it('keeps laser pointer gestures transient instead of adding board objects', () => {
+    useCanvasStore.getState().reset([])
+    useCanvasStore.getState().setActiveTool('laser')
+    const { container } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    fireEvent.pointerDown(canvas, { pointerId: 6, clientX: 10, clientY: 10, buttons: 1 })
+    fireEvent.pointerMove(canvas, { pointerId: 6, clientX: 40, clientY: 30, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 6, clientX: 40, clientY: 30 })
+
+    expect(useCanvasStore.getState().objects).toEqual([])
+  })
+
+  it('creates sticky notes with an inline editor instead of a browser prompt', () => {
+    useCanvasStore.getState().reset([])
+    useCanvasStore.getState().setActiveTool('sticky')
+    const prompt = vi.spyOn(window, 'prompt')
+    const { container, getByRole } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    fireEvent.click(canvas, { clientX: 120, clientY: 160 })
+    const editor = getByRole('textbox', { name: 'Sticky note text' })
+    expect(document.activeElement).toBe(editor)
+    const globalKeydown = vi.fn()
+    window.addEventListener('keydown', globalKeydown)
+    fireEvent.keyDown(editor, { key: 'Backspace' })
+    window.removeEventListener('keydown', globalKeydown)
+    expect(globalKeydown).not.toHaveBeenCalled()
+    fireEvent.change(editor, { target: { value: 'Plan the next release' } })
+    fireEvent.keyDown(editor, { key: 'Enter' })
+
+    expect(prompt).not.toHaveBeenCalled()
+    expect(useCanvasStore.getState().objects).toMatchObject([
+      { type: 'sticky', x: 120, y: 160, text: 'Plan the next release' },
+    ])
+    expect(useCanvasStore.getState().activeTool).toBe('select')
+  })
+
+  it('opens an empty, focused text editor ready for typing on canvas click', () => {
+    useCanvasStore.getState().reset([])
+    useCanvasStore.getState().setActiveTool('text')
+    const { container, getByRole } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    fireEvent.pointerDown(canvas, { pointerId: 9, clientX: 120, clientY: 160, buttons: 1 })
+    expect(container.querySelector('.canvas-text-editor')).toBeNull()
+    fireEvent.pointerUp(canvas, { pointerId: 9, clientX: 120, clientY: 160 })
+    fireEvent.click(canvas, { clientX: 120, clientY: 160 })
+
+    const editor = getByRole('textbox', { name: 'Canvas text' }) as HTMLTextAreaElement
+    expect(document.activeElement).toBe(editor)
+    expect(editor.value).toBe('')
+    expect(editor.placeholder).toBe('Type something')
+    expect(editor.selectionStart).toBe(0)
+    expect(editor.selectionEnd).toBe(0)
+
+    fireEvent.change(editor, { target: { value: 'A clear plan' } })
+    fireEvent.keyDown(editor, { key: 'Enter' })
+    expect(useCanvasStore.getState().objects).toMatchObject([{ type: 'text', text: 'A clear plan' }])
+  })
+
+  it('cancels inline sticky-note editing with Escape', () => {
+    useCanvasStore.getState().reset([])
+    useCanvasStore.getState().setActiveTool('sticky')
+    const { container, getByRole } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    fireEvent.click(canvas, { clientX: 120, clientY: 160 })
+    fireEvent.change(getByRole('textbox', { name: 'Sticky note text' }), { target: { value: 'Discard' } })
+    fireEvent.keyDown(getByRole('textbox', { name: 'Sticky note text' }), { key: 'Escape' })
+
+    expect(useCanvasStore.getState().objects).toEqual([])
+  })
+
+  it('edits an existing sticky note on double-click without triggering canvas delete shortcuts', () => {
+    const existing: CanvasObject = {
+      id: 'existing-note',
+      type: 'sticky',
+      x: 100,
+      y: 120,
+      width: 180,
+      height: 140,
+      rotation: 0,
+      fill: '#E9C86A',
+      stroke: '#E9C86A',
+      strokeWidth: 1,
+      text: 'Old note',
+    }
+    useCanvasStore.getState().reset([existing])
+    const { container, getByRole } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    fireEvent.doubleClick(canvas, { clientX: 120, clientY: 140 })
+    const editor = getByRole('textbox', { name: 'Sticky note text' })
+    expect((editor as HTMLTextAreaElement).value).toBe('Old note')
+    fireEvent.change(editor, { target: { value: 'Updated note' } })
+    fireEvent.keyDown(editor, { key: 'Enter' })
+
+    expect(useCanvasStore.getState().objects).toMatchObject([
+      { id: 'existing-note', type: 'sticky', text: 'Updated note' },
+    ])
+  })
+})
