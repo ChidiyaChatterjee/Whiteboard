@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Maximize2, X } from 'lucide-react'
 import { createBoard, getUniqueTemplateTitle, loadBoards, upsertBoard } from '../../../services/boardStorage'
 import { savePersistedBoard } from '../../../services/persistence'
 import type { BoardDocument, CanvasObject, CanvasObjectType } from '../../../types/canvas'
@@ -9,11 +9,35 @@ type TemplateCategory = 'Systems' | 'Flows' | 'Planning'
 type TemplateKind = 'system' | 'flow' | 'decision' | 'brief'
 type TemplateFilter = 'ALL' | TemplateCategory
 
-const templates: { title: string; code: string; category: TemplateCategory; kind: TemplateKind }[] = [
-  { title: 'System map', code: 'SYS / 01', category: 'Systems', kind: 'system' },
-  { title: 'Workshop flow', code: 'WRK / 02', category: 'Flows', kind: 'flow' },
-  { title: 'Decision tree', code: 'DEC / 03', category: 'Planning', kind: 'decision' },
-  { title: 'Project brief', code: 'PRJ / 04', category: 'Planning', kind: 'brief' },
+const templates: { title: string; code: string; category: TemplateCategory; kind: TemplateKind; description: string }[] = [
+  {
+    title: 'System map',
+    code: 'SYS / 01',
+    category: 'Systems',
+    kind: 'system',
+    description: 'Clients, API routers, servers, and storage nodes arranged across one connected plane.',
+  },
+  {
+    title: 'Workshop flow',
+    code: 'WRK / 02',
+    category: 'Flows',
+    kind: 'flow',
+    description: 'Four sequential sprint columns with sticky prompts and directional stage transitions.',
+  },
+  {
+    title: 'Decision tree',
+    code: 'DEC / 03',
+    category: 'Planning',
+    kind: 'decision',
+    description: 'Structured branching paths from key decision checkpoints to concrete outcomes.',
+  },
+  {
+    title: 'Project brief',
+    code: 'PRJ / 04',
+    category: 'Planning',
+    kind: 'brief',
+    description: 'Objectives, audience context, and measurable goals inside a structured drafting frame.',
+  },
 ]
 
 const filters: TemplateFilter[] = ['ALL', 'Systems', 'Flows', 'Planning']
@@ -191,11 +215,21 @@ function TemplatePreview({ kind }: { kind: TemplateKind }) {
 export function TemplatesPage() {
   const navigate = useNavigate()
   const [filter, setFilter] = useState<TemplateFilter>('ALL')
+  const [previewTemplate, setPreviewTemplate] = useState<(typeof templates)[number] | null>(null)
   const creatingRef = useRef(false)
   const visibleTemplates = useMemo(
     () => filter === 'ALL' ? templates : templates.filter((template) => template.category === filter),
     [filter],
   )
+
+  useEffect(() => {
+    if (!previewTemplate) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPreviewTemplate(null)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [previewTemplate])
 
   const createTemplateBoard = (template: (typeof templates)[number]) => {
     if (creatingRef.current) return
@@ -226,8 +260,7 @@ export function TemplatesPage() {
       <section className="template-content">
         <div className="template-heading">
           <div>
-            <span className="section-kicker">Library / {visibleTemplates.length} templates</span>
-            <h1>Templates</h1>
+            <h1>Start with a <em>structure.</em></h1>
           </div>
           <p>Working structures for turning an idea into a clear visual model.</p>
         </div>
@@ -254,25 +287,94 @@ export function TemplatesPage() {
         </div>
         <div className="template-list">
           {visibleTemplates.map((template) => (
-            <button
-              type="button"
+            <article
               className="template-card"
               key={template.code}
-              onClick={() => createTemplateBoard(template)}
             >
-              <span className="template-sheet">
-                <TemplatePreview kind={template.kind} />
-              </span>
-              <span className="template-card-copy">
-                <strong>{template.title}</strong>
-                <span className="template-card-category">{template.category}</span>
-              </span>
-              <span className="template-card-meta">{template.code}</span>
-              <span className="template-use-action">USE TEMPLATE <ArrowRight size={13} /></span>
-            </button>
+              <button
+                type="button"
+                className="template-sheet-trigger"
+                aria-label="Enlarge schematic preview"
+                onClick={() => setPreviewTemplate(template)}
+              >
+                <span className="template-sheet">
+                  <TemplatePreview kind={template.kind} />
+                </span>
+                <span className="template-preview-badge">
+                  <Maximize2 size={12} /> PREVIEW
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="template-card-use-btn"
+                onClick={() => createTemplateBoard(template)}
+              >
+                <span className="template-card-body">
+                  <span className="template-card-copy">
+                    <strong>{template.title}</strong>
+                    <span className="template-card-category">{template.category}</span>
+                  </span>
+                  <span className="template-card-desc">{template.description}</span>
+                </span>
+                <span className="template-card-footer">
+                  <span className="template-card-meta">{template.code}</span>
+                  <span className="template-use-action">USE TEMPLATE <ArrowRight size={13} /></span>
+                </span>
+              </button>
+            </article>
           ))}
         </div>
       </section>
+
+      {previewTemplate && (
+        <div
+          className="template-modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setPreviewTemplate(null)
+          }}
+        >
+          <div
+            className="template-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="template-modal-title"
+          >
+            <div className="template-modal-header">
+              <span>{previewTemplate.code} // {previewTemplate.category.toUpperCase()}</span>
+              <button
+                type="button"
+                className="template-modal-close"
+                aria-label="Close schematic preview"
+                onClick={() => setPreviewTemplate(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="template-modal-canvas">
+              <TemplatePreview kind={previewTemplate.kind} />
+            </div>
+            <div className="template-modal-footer">
+              <div>
+                <h2 id="template-modal-title">{previewTemplate.title}</h2>
+                <p>{previewTemplate.description}</p>
+              </div>
+              <button
+                type="button"
+                className="command-primary"
+                onClick={() => {
+                  const chosen = previewTemplate
+                  setPreviewTemplate(null)
+                  createTemplateBoard(chosen)
+                }}
+              >
+                Use this template <ArrowRight size={15} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

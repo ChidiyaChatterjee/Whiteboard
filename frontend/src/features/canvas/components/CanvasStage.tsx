@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useCanvasStore } from '../../../stores/canvasStore'
 import { useSettingsStore } from '../../../stores/settingsStore'
 import type { CanvasObject } from '../../../types/canvas'
@@ -47,9 +47,11 @@ interface DragState {
 }
 
 interface TextEditorState {
-  type: 'text' | 'sticky'
+  type: 'text' | 'sticky' | 'rectangle' | 'diamond' | 'ellipse' | 'frame'
   x: number
   y: number
+  width: number
+  height: number
   screenX: number
   screenY: number
   zoom: number
@@ -57,8 +59,78 @@ interface TextEditorState {
   objectId?: string
 }
 
+function isTextEditableType(type: CanvasObject['type']): type is TextEditorState['type'] {
+  return (
+    type === 'text' ||
+    type === 'sticky' ||
+    type === 'rectangle' ||
+    type === 'diamond' ||
+    type === 'ellipse' ||
+    type === 'frame'
+  )
+}
+
 function timestampNow() {
   return Date.now()
+}
+
+function wrapCanvasText(
+  context: Pick<CanvasRenderingContext2D, 'measureText'> | Partial<CanvasRenderingContext2D>,
+  text: string,
+  maxWidth: number,
+): string[] {
+  const measure = (value: string) =>
+    typeof context.measureText === 'function' ? context.measureText(value).width : value.length * 7.5
+
+  if (maxWidth <= 0) return text.split('\n')
+
+  const wrapped: string[] = []
+  for (const paragraph of text.split('\n')) {
+    if (!paragraph) {
+      wrapped.push('')
+      continue
+    }
+
+    const tokens = paragraph.match(/\S+\s*|\s+/g) ?? [paragraph]
+    let currentLine = ''
+
+    for (const token of tokens) {
+      const candidate = currentLine + token
+      if (measure(candidate) <= maxWidth) {
+        currentLine = candidate
+        continue
+      }
+
+      const cleanCurrent = currentLine.trimEnd()
+      if (cleanCurrent) {
+        wrapped.push(cleanCurrent)
+      }
+      currentLine = ''
+
+      const trimmedToken = token.trimEnd()
+      if (!trimmedToken) continue
+
+      if (measure(trimmedToken) <= maxWidth) {
+        currentLine = token
+        continue
+      }
+
+      for (const char of token) {
+        if (currentLine && measure(currentLine + char) > maxWidth) {
+          wrapped.push(currentLine)
+          currentLine = char.trim() ? char : ''
+        } else {
+          currentLine += char
+        }
+      }
+    }
+
+    if (currentLine.trimEnd() || wrapped.length === 0) {
+      wrapped.push(currentLine.trimEnd())
+    }
+  }
+
+  return wrapped
 }
 
 function drawFreehand(
@@ -128,10 +200,35 @@ export function CanvasStage() {
     textarea.setSelectionRange(textarea.value.length, textarea.value.length)
   }, [textEditorIsOpen])
 
-  const updateTextEditor = (next: TextEditorState | null) => {
+  const updateTextEditor = useCallback((next: TextEditorState | null) => {
     textEditorRef.current = next
     setTextEditor(next)
-  }
+  }, [])
+
+  const openObjectTextEditor = useCallback((object: CanvasObject) => {
+    if (!isTextEditableType(object.type)) return
+    const zoom = cameraRef.current.zoom
+    const rawX = object.x * zoom + cameraRef.current.x
+    const rawY = object.y * zoom + cameraRef.current.y
+    const boxWidth = Math.max(object.width, 120) * zoom
+    const boxHeight = Math.max(object.height, 48) * zoom
+    const stageWidth = sizeRef.current.width
+    const stageHeight = sizeRef.current.height
+    const screenX = stageWidth > 0 ? Math.max(8, Math.min(rawX, Math.max(8, stageWidth - boxWidth - 8))) : rawX
+    const screenY = stageHeight > 0 ? Math.max(8, Math.min(rawY, Math.max(8, stageHeight - boxHeight - 8))) : rawY
+    updateTextEditor({
+      type: object.type,
+      x: object.x,
+      y: object.y,
+      width: object.width,
+      height: object.height,
+      screenX,
+      screenY,
+      zoom,
+      value: object.text ?? '',
+      objectId: object.id,
+    })
+  }, [updateTextEditor])
 
   const finishTextEditor = (save: boolean) => {
     const editor = textEditorRef.current
@@ -198,10 +295,34 @@ export function CanvasStage() {
   }, [])
 
   useEffect(() => {
+    const isInteractiveElement = (target: EventTarget | null) =>
+      target instanceof HTMLElement &&
+      (target.isContentEditable || target.matches('input, textarea, select, button, a, [contenteditable="true"]'))
+
     const keyDown = (event: KeyboardEvent) => {
-      if (event.code === 'Space' && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
+      const isEditingDom = isInteractiveElement(event.target) || isInteractiveElement(document.activeElement)
+      if (event.code === 'Space' && !isEditingDom && !textEditorRef.current) {
         event.preventDefault()
         spaceRef.current = true
+        return
+      }
+      if (
+        event.key === 'Enter' &&
+        !event.shiftKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !textEditorRef.current &&
+        !isEditingDom
+      ) {
+        const state = useCanvasStore.getState()
+        if (state.selectedIds.length === 1) {
+          const selected = state.objects.find((item) => item.id === state.selectedIds[0])
+          if (selected && isTextEditableType(selected.type)) {
+            event.preventDefault()
+            openObjectTextEditor(selected)
+          }
+        }
       }
     }
     const keyUp = (event: KeyboardEvent) => {
@@ -213,7 +334,7 @@ export function CanvasStage() {
       window.removeEventListener('keydown', keyDown)
       window.removeEventListener('keyup', keyUp)
     }
-  }, [])
+  }, [openObjectTextEditor])
 
   useEffect(() => {
     const exportPng = () => {
@@ -360,47 +481,73 @@ export function CanvasStage() {
           if (image.complete) context.drawImage(image, 0, 0, object.width, object.height)
         }
 
-        if (object.text) {
+        if (object.text && textEditorRef.current?.objectId !== object.id) {
           context.save()
           context.fillStyle = '#20211F'
           context.font = object.type === 'sticky' ? '16px Caveat' : '14px Instrument Sans'
-          const lines = object.text.split('\n')
           const centeredShape = object.type === 'rectangle' ||
             object.type === 'ellipse' ||
             object.type === 'diamond'
           if (centeredShape) {
+            const horizontalPadding = object.type === 'diamond' ? object.width * 0.2 : object.width * 0.12
+            const verticalPadding = Math.max(8, object.strokeWidth + 4)
+            const innerWidth = Math.max(24, object.width - horizontalPadding * 2)
+            const lines = wrapCanvasText(context, object.text, innerWidth)
             context.beginPath()
             if (object.type === 'ellipse') {
-              context.ellipse(object.width / 2, object.height / 2, object.width / 2, object.height / 2, 0, 0, Math.PI * 2)
+              context.ellipse(
+                object.width / 2,
+                object.height / 2,
+                Math.max(0, object.width / 2 - Math.min(horizontalPadding * 0.5, 6)),
+                Math.max(0, object.height / 2 - verticalPadding * 0.5),
+                0,
+                0,
+                Math.PI * 2,
+              )
             } else if (object.type === 'diamond') {
-              context.moveTo(object.width / 2, 0)
-              context.lineTo(object.width, object.height / 2)
-              context.lineTo(object.width / 2, object.height)
-              context.lineTo(0, object.height / 2)
+              const inset = Math.min(8, object.width * 0.08, object.height * 0.08)
+              context.moveTo(object.width / 2, inset)
+              context.lineTo(Math.max(object.width / 2, object.width - inset), object.height / 2)
+              context.lineTo(object.width / 2, Math.max(object.height / 2, object.height - inset))
+              context.lineTo(Math.min(object.width / 2, inset), object.height / 2)
               context.closePath()
             } else {
-              context.rect(0, 0, object.width, object.height)
+              context.rect(
+                horizontalPadding,
+                verticalPadding,
+                Math.max(0, object.width - horizontalPadding * 2),
+                Math.max(0, object.height - verticalPadding * 2),
+              )
             }
             context.clip()
             context.textAlign = 'center'
             context.textBaseline = 'middle'
             const lineHeight = 18
-            const firstLineY = (object.height - lines.length * lineHeight) / 2 + lineHeight / 2
-            const horizontalPadding = object.type === 'diamond' ? object.width * 0.2 : object.width * 0.12
+            const firstLineY = Math.max(
+              verticalPadding + lineHeight / 2,
+              (object.height - lines.length * lineHeight) / 2 + lineHeight / 2,
+            )
             lines.forEach((line, index) => {
-              context.fillText(
-                line,
-                object.width / 2,
-                firstLineY + index * lineHeight,
-                object.width - horizontalPadding * 2,
-              )
+              context.fillText(line, object.width / 2, firstLineY + index * lineHeight)
             })
           } else {
+            const padding = object.type === 'sticky' ? 18 : 10
+            const innerWidth = Math.max(40, object.width - padding * 2)
+            const lines = wrapCanvasText(context, object.text, innerWidth)
+            if (object.type === 'sticky' || object.type === 'frame') {
+              context.beginPath()
+              context.rect(
+                padding,
+                padding,
+                Math.max(0, object.width - padding * 2),
+                Math.max(0, object.height - padding * 2),
+              )
+              context.clip()
+            }
             context.textAlign = 'left'
             context.textBaseline = 'top'
-            const padding = object.type === 'sticky' ? 18 : 10
             lines.forEach((line, index) => {
-              context.fillText(line, padding, padding + index * 18, object.width - padding * 2)
+              context.fillText(line, padding, padding + index * 18)
             })
           }
           context.restore()
@@ -612,6 +759,8 @@ export function CanvasStage() {
       type: activeTool,
       x: world.x,
       y: world.y,
+      width: activeTool === 'sticky' ? 180 : 220,
+      height: activeTool === 'sticky' ? 140 : 72,
       screenX: world.x * cameraRef.current.zoom + cameraRef.current.x,
       screenY: world.y * cameraRef.current.zoom + cameraRef.current.y,
       zoom: cameraRef.current.zoom,
@@ -622,19 +771,10 @@ export function CanvasStage() {
   const editTextObject = (event: React.MouseEvent<HTMLCanvasElement>) => {
     const world = worldPoint(event.clientX, event.clientY)
     const object = [...objects].reverse().find((item) =>
-      (item.type === 'sticky' || item.type === 'text') && hitTestObject(item, world.x, world.y),
+      isTextEditableType(item.type) && hitTestObject(item, world.x, world.y),
     )
-    if (!object || (object.type !== 'sticky' && object.type !== 'text')) return
-    updateTextEditor({
-      type: object.type,
-      x: object.x,
-      y: object.y,
-      screenX: object.x * cameraRef.current.zoom + cameraRef.current.x,
-      screenY: object.y * cameraRef.current.zoom + cameraRef.current.y,
-      zoom: cameraRef.current.zoom,
-      value: object.text ?? '',
-      objectId: object.id,
-    })
+    if (!object) return
+    openObjectTextEditor(object)
   }
 
   const pointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -830,6 +970,15 @@ export function CanvasStage() {
     setZoom(zoom)
   }
 
+  const isShapeEditor = Boolean(
+    textEditor && (
+      textEditor.type === 'rectangle' ||
+      textEditor.type === 'diamond' ||
+      textEditor.type === 'ellipse' ||
+      textEditor.type === 'frame'
+    ),
+  )
+
   return (
     <div className={`canvas-stage${canvasGrid ? '' : ' is-grid-hidden'}`} ref={containerRef}>
       <canvas
@@ -845,16 +994,22 @@ export function CanvasStage() {
       {textEditor && (
         <textarea
           ref={textInputRef}
-          className={`canvas-text-editor${textEditor.type === 'sticky' ? ' is-sticky' : ''}`}
-          aria-label={textEditor.type === 'sticky' ? 'Sticky note text' : 'Canvas text'}
+          className={`canvas-text-editor${textEditor.type === 'sticky' ? ' is-sticky' : ''}${isShapeEditor ? ' is-shape' : ''}`}
+          aria-label={
+            textEditor.type === 'sticky'
+              ? 'Sticky note text'
+              : isShapeEditor
+                ? 'Shape text'
+                : 'Canvas text'
+          }
           placeholder={textEditor.type === 'text' ? 'Type something' : undefined}
           spellCheck={false}
           value={textEditor.value}
           style={{
             left: textEditor.screenX,
             top: textEditor.screenY,
-            width: (textEditor.type === 'sticky' ? 180 : 220) * textEditor.zoom,
-            height: (textEditor.type === 'sticky' ? 140 : 72) * textEditor.zoom,
+            width: Math.max(textEditor.width, 120) * textEditor.zoom,
+            height: Math.max(textEditor.height, 48) * textEditor.zoom,
             fontSize: (textEditor.type === 'sticky' ? 16 : 14) * textEditor.zoom,
           }}
           onChange={(event) => {

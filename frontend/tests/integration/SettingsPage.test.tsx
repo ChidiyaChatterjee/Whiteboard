@@ -27,7 +27,7 @@ describe('SettingsPage', () => {
     window.localStorage.clear()
   })
 
-  it('renders custom stamp-box toggles with ON/OFF state labels and Storage & Engine metadata', () => {
+  it('renders custom stamp-box toggles with ON/OFF state labels without footer telemetry jargon', () => {
     render(
       <MemoryRouter>
         <SettingsPage />
@@ -40,7 +40,7 @@ describe('SettingsPage', () => {
     expect(gridToggle.checked).toBe(true)
     expect(autosaveToggle.checked).toBe(true)
     expect(screen.getAllByText('ON')).toHaveLength(2)
-    expect(screen.getByText('STORAGE: INDEXEDDB LOCAL · SCHEMA V2')).toBeTruthy()
+    expect(screen.queryByText(/STORAGE: INDEXEDDB LOCAL/i)).toBeNull()
 
     fireEvent.click(gridToggle)
     expect(gridToggle.checked).toBe(false)

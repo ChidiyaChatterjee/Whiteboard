@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computeEdgeSegment } from '../../src/features/marketing/components/diagramGeometry'
@@ -56,37 +56,69 @@ describe('LandingPage', () => {
     cleanup()
   })
 
-  it('renders structured hero mini-board and minimal shell around From question to clarity without filler sections', () => {
+  it('renders user-centered five-section layout and interactive whiteboard controls without technical jargon', async () => {
     const { container } = render(
       <MemoryRouter>
         <LandingPage />
       </MemoryRouter>,
     )
 
-    expect(screen.getByText('SHEET 00 // STUDIO')).toBeTruthy()
-    expect(screen.getByText('REV 01')).toBeTruthy()
-    expect(screen.getByText('LIVE SKETCH // BOARD 01')).toBeTruthy()
-    expect(screen.getByText('NODE 02 // EDGE MAP · ACTIVE')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Workflow' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Boards' })).toBeTruthy()
-    expect(screen.getByText('SCALE 1:1 — UNBOUNDED')).toBeTruthy()
-    expect(screen.getByText('From question to clarity.')).toBeTruthy()
-    expect(screen.getByText('Start with a question.')).toBeTruthy()
-    expect(screen.getByText('Draw & connect ideas.')).toBeTruthy()
-    expect(screen.getByText('Edit & explain every step.')).toBeTruthy()
-    expect(container.querySelector('.atelier-features')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Make Your Ideas Visible.' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Explore' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'How it works' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'My boards' })).toHaveLength(2)
+    expect(screen.getByText('How It Works')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'From first thought to clear plan.' })).toBeTruthy()
+    expect(screen.getByText('See Ideas Come Together')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'How does the internet work?' })).toBeTruthy()
+    expect(screen.getByText('What You Can Do')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Everything you need on one canvas.' })).toBeTruthy()
+    expect(screen.getByText('Ready to Start?')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Give your ideas room to grow.' })).toBeTruthy()
+    expect(screen.getByText('A simple space to think, draw, and connect ideas.')).toBeTruthy()
+    expect(screen.queryByText(/SHEET 00|SCHEMA V2|OBSIDIAN COMMAND|HUD ACCENT|INDEXEDDB STORAGE|EDGE ROUTING|PROMPT ENGINE|WORKBENCH STAGE|NODE STATUS|CONCEPT VERIFIED/i)).toBeNull()
     expect(container.querySelectorAll('.diagram-connector-svg')).toHaveLength(4)
 
-    fireEvent.click(screen.getByRole('button', { name: /03 SYSTEM/i }))
-    expect(screen.getByText('NODE 03 // GRAPH CORE · LINKED')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Explore' }))
+    expect(screen.getByText('See a board evolve in five steps')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'Explore' }).getAttribute('aria-expanded')).toBe('false')
+    await waitFor(() => {
+      expect(screen.queryByText('See a board evolve in five steps')).toBeNull()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /STEP 2/i }))
+    expect(screen.getByText('Diagram — group connected steps together in one view.')).toBeTruthy()
+
+    const draggableNode = screen.getByRole('button', { name: /STEP 1/i })
+    fireEvent.pointerDown(draggableNode, { button: 0, clientX: 50, clientY: 50 })
+    fireEvent.pointerMove(window, { clientX: 85, clientY: 75 })
+    fireEvent.pointerUp(window)
+    expect(draggableNode.style.transform).not.toBe('')
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Replay' }))
 
-    fireEvent.click(screen.getByRole('tab', { name: '02 Draw & Connect' }))
-    expect(screen.getByRole('tab', { name: '02 Draw & Connect' }).getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: /Arrange into structure/i }))
+    expect(screen.getByText('STEP 4 OF 5')).toBeTruthy()
+
+    expect(screen.queryByRole('tab', { name: 'Connect ideas' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Add notes' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Organize your work' })).toBeNull()
+    expect(container.querySelectorAll('.obsidian-cap-stage')).toHaveLength(4)
+    expect(screen.getByText('Use lines and arrows to show how different elements relate.')).toBeTruthy()
+    expect(screen.getByText('Place sticky notes and text alongside your diagrams.')).toBeTruthy()
+    expect(screen.getByText('Move, edit, and arrange elements to make your ideas easier to understand.')).toBeTruthy()
+
+    const toolBtn = screen.getByRole('button', { name: /Tool:/i })
+    fireEvent.click(toolBtn)
+    expect(screen.getByRole('button', { name: 'Tool: Shapes' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('tab', { name: '03 Connect' }))
+    expect(screen.getByRole('tab', { name: '03 Connect' }).getAttribute('aria-selected')).toBe('true')
   })
 
-  it('supports interactive story panels, route transitions, and legal dialogs', () => {
+  it('supports interactive examples, editing preview, route transitions, and legal dialogs', () => {
     vi.useFakeTimers()
     render(
       <MemoryRouter>
@@ -94,21 +126,21 @@ describe('LandingPage', () => {
       </MemoryRouter>,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'JWT auth' }))
-    expect(screen.getByText('> How does JWT auth work?')).toBeTruthy()
-    expect(screen.getByText('AUTH API')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Product launch' }))
+    expect(screen.getByText('What steps lead to launch day?')).toBeTruthy()
+    expect(screen.getByText('Build & Test')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Webhooks' }))
-    expect(screen.getByText('POST /HOOK')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Team review' }))
+    expect(screen.getByText('Team Notes')).toBeTruthy()
 
-    const conceptBtn = screen.getByRole('button', { name: 'Concept' })
-    const verifiedBtn = screen.getByRole('button', { name: 'VERIFIED' })
-    expect(verifiedBtn.getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(conceptBtn)
-    expect(conceptBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(verifiedBtn.getAttribute('aria-pressed')).toBe('false')
+    const draftBtn = screen.getByRole('button', { name: 'Draft idea' })
+    const finalBtn = screen.getByRole('button', { name: 'Final note' })
+    expect(finalBtn.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(draftBtn)
+    expect(draftBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(finalBtn.getAttribute('aria-pressed')).toBe('false')
 
-    fireEvent.click(screen.getByRole('button', { name: '2. Logic validates token' }))
+    fireEvent.click(screen.getByRole('button', { name: '2. Update text in place' }))
     expect(screen.getByText('2 / 3')).toBeTruthy()
 
     const clickAndFlush = (element: HTMLElement) => {
@@ -117,20 +149,18 @@ describe('LandingPage', () => {
     }
 
     clickAndFlush(screen.getAllByRole('button', { name: 'Templates' })[0])
-    expect(screen.getByText('OPENING TEMPLATE LIBRARY')).toBeTruthy()
-    clickAndFlush(screen.getByRole('button', { name: 'Boards' }))
-    clickAndFlush(screen.getByRole('button', { name: 'Log in' }))
+    expect(screen.getByText('OPENING TEMPLATES')).toBeTruthy()
+    clickAndFlush(screen.getAllByRole('button', { name: 'My boards' })[0])
+    expect(screen.getByText('OPENING MY BOARDS')).toBeTruthy()
     clickAndFlush(screen.getByRole('button', { name: 'Start creating' }))
     clickAndFlush(screen.getByRole('button', { name: 'Open your canvas' }))
-    clickAndFlush(screen.getByRole('button', { name: 'Try in workspace' }))
+    clickAndFlush(screen.getByRole('button', { name: 'Try it in a board' }))
     clickAndFlush(screen.getByRole('button', { name: 'Create your first board' }))
     clickAndFlush(screen.getByRole('button', { name: 'Canvas' }))
-    clickAndFlush(screen.getByRole('button', { name: 'Settings' }))
 
     expect(mockNavigate).toHaveBeenCalledWith('/templates')
-    expect(mockNavigate).toHaveBeenCalledWith('/login')
     expect(mockNavigate).toHaveBeenCalledWith('/dashboard')
-    expect(mockNavigate).toHaveBeenCalledWith('/settings')
+    expect(screen.getByRole('link', { name: 'Contact' }).getAttribute('href')).toBe('mailto:hello@whiteboard.local')
 
     fireEvent.click(screen.getByRole('button', { name: 'Privacy' }))
     expect(screen.getByRole('dialog')).toBeTruthy()
@@ -142,5 +172,5 @@ describe('LandingPage', () => {
     expect(screen.getByText('Terms of Use')).toBeTruthy()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
-  })
+  }, 15000)
 })

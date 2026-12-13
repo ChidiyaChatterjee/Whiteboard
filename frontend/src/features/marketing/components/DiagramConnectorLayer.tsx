@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type CSSProperties, type RefObject } from 'react'
+import { memo, useEffect, useId, useState, type CSSProperties, type RefObject } from 'react'
 import { computeEdgeSegment, type DiagramEdge } from './diagramGeometry'
 
 interface MeasuredEdge {
@@ -19,20 +19,25 @@ interface DiagramConnectorLayerProps {
   edges: readonly DiagramEdge[]
   className?: string
   activeIndex?: number
+  activeNodeId?: string | null
   replayKey?: number | string
+  layoutVersion?: number
   reducedMotion?: boolean
 }
 
-export function DiagramConnectorLayer({
+export const DiagramConnectorLayer = memo(function DiagramConnectorLayer({
   containerRef,
   edges,
   className = 'diagram-connector-svg',
   activeIndex,
+  activeNodeId = null,
   replayKey = 0,
+  layoutVersion = 0,
   reducedMotion = false,
 }: DiagramConnectorLayerProps) {
   const markerId = useId().replace(/:/g, '')
   const activeMarkerId = `${markerId}-active`
+  const limeMarkerId = `${markerId}-lime`
   const [measurement, setMeasurement] = useState<{
     width: number
     height: number
@@ -107,7 +112,7 @@ export function DiagramConnectorLayer({
       observer?.disconnect()
       window.removeEventListener('resize', scheduleMeasure)
     }
-  }, [containerRef, edges, replayKey])
+  }, [containerRef, edges, replayKey, layoutVersion])
 
   return (
     <svg
@@ -152,10 +157,37 @@ export function DiagramConnectorLayer({
             strokeLinejoin="round"
           />
         </marker>
+        <marker
+          id={limeMarkerId}
+          viewBox="0 0 10 10"
+          refX="9"
+          refY="5"
+          markerWidth="7"
+          markerHeight="7"
+          orient="auto-start-reverse"
+        >
+          <path
+            d="M 1.5 1.5 L 9 5 L 1.5 8.5"
+            fill="none"
+            stroke="#3C6B14"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </marker>
       </defs>
       {measurement.lines.map((line, index) => {
+        const isNodeHighlighted = Boolean(
+          activeNodeId && (line.from === activeNodeId || line.to === activeNodeId),
+        )
         const isActive = activeIndex === index
         const shouldAnimate = Boolean(line.animated && !reducedMotion)
+        const strokeColor = isActive ? '#D6533B' : isNodeHighlighted ? '#3C6B14' : '#222522'
+        const markerUrl = isActive
+          ? `url(#${activeMarkerId})`
+          : isNodeHighlighted
+            ? `url(#${limeMarkerId})`
+            : `url(#${markerId})`
         const edgeStyle = shouldAnimate
           ? ({
             '--edge-length': `${line.length}`,
@@ -167,15 +199,16 @@ export function DiagramConnectorLayer({
             key={`${line.id}-${replayKey}`}
             data-edge-from={line.from}
             data-edge-to={line.to}
+            data-highlighted={isNodeHighlighted ? 'true' : undefined}
             x1={line.x1}
             y1={line.y1}
             x2={line.x2}
             y2={line.y2}
-            stroke={isActive ? '#D6533B' : '#222522'}
-            strokeWidth={isActive ? 2.1 : 1.6}
+            stroke={strokeColor}
+            strokeWidth={isActive || isNodeHighlighted ? 2.2 : 1.6}
             strokeLinecap="round"
             strokeDasharray={shouldAnimate ? line.length : undefined}
-            markerEnd={`url(#${isActive ? activeMarkerId : markerId})`}
+            markerEnd={markerUrl}
             className={shouldAnimate ? 'diagram-edge-animated' : undefined}
             style={edgeStyle}
           />
@@ -183,5 +216,5 @@ export function DiagramConnectorLayer({
       })}
     </svg>
   )
-}
+})
 

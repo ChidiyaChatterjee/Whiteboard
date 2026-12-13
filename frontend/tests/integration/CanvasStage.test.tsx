@@ -306,4 +306,272 @@ describe('CanvasStage interactions', () => {
     })
     expect(stage?.classList.contains('is-grid-hidden')).toBe(false)
   })
+
+  it('edits Process, Decision, and Start / end shape labels on double-click and preserves labels when moved', () => {
+    const processShape: CanvasObject = {
+      id: 'proc-1',
+      type: 'rectangle',
+      x: 100,
+      y: 100,
+      width: 180,
+      height: 72,
+      rotation: 0,
+      fill: '#FAF9F5',
+      stroke: '#20211F',
+      strokeWidth: 2,
+      text: 'Process',
+    }
+    const decisionShape: CanvasObject = {
+      id: 'dec-1',
+      type: 'diamond',
+      x: 340,
+      y: 100,
+      width: 160,
+      height: 100,
+      rotation: 0,
+      fill: '#FAF9F5',
+      stroke: '#20211F',
+      strokeWidth: 2,
+      text: 'Decision',
+    }
+    const terminatorShape: CanvasObject = {
+      id: 'term-1',
+      type: 'ellipse',
+      x: 560,
+      y: 100,
+      width: 160,
+      height: 72,
+      rotation: 0,
+      fill: '#FAF9F5',
+      stroke: '#20211F',
+      strokeWidth: 2,
+      text: 'Start / end',
+    }
+
+    useCanvasStore.getState().reset([processShape, decisionShape, terminatorShape])
+    useCanvasStore.getState().setActiveTool('select')
+
+    const { container, getByRole } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    // Double-click Process shape and commit with Enter
+    fireEvent.doubleClick(canvas, { clientX: 160, clientY: 136 })
+    const processEditor = getByRole('textbox', { name: 'Shape text' }) as HTMLTextAreaElement
+    expect(processEditor.value).toBe('Process')
+    fireEvent.change(processEditor, { target: { value: 'Validate Input' } })
+    fireEvent.keyDown(processEditor, { key: 'Enter' })
+
+    // Double-click Decision shape and cancel with Escape
+    fireEvent.doubleClick(canvas, { clientX: 420, clientY: 150 })
+    const decisionEditor = getByRole('textbox', { name: 'Shape text' }) as HTMLTextAreaElement
+    expect(decisionEditor.value).toBe('Decision')
+    fireEvent.change(decisionEditor, { target: { value: 'Aborted change' } })
+    fireEvent.keyDown(decisionEditor, { key: 'Escape' })
+
+    // Double-click Start / end shape and commit with blur
+    fireEvent.doubleClick(canvas, { clientX: 640, clientY: 136 })
+    const termEditor = getByRole('textbox', { name: 'Shape text' }) as HTMLTextAreaElement
+    expect(termEditor.value).toBe('Start / end')
+    fireEvent.change(termEditor, { target: { value: 'Launch' } })
+    fireEvent.blur(termEditor)
+
+    expect(useCanvasStore.getState().objects).toMatchObject([
+      { id: 'proc-1', text: 'Validate Input' },
+      { id: 'dec-1', text: 'Decision' },
+      { id: 'term-1', text: 'Launch' },
+    ])
+
+    // Drag the renamed Process shape and verify updated label moves with the shape
+    fireEvent.pointerDown(canvas, { pointerId: 12, clientX: 160, clientY: 136, buttons: 1 })
+    fireEvent.pointerMove(canvas, { pointerId: 12, clientX: 210, clientY: 176, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 12, clientX: 210, clientY: 176 })
+
+    expect(useCanvasStore.getState().objects).toMatchObject([
+      { id: 'proc-1', x: 150, y: 140, text: 'Validate Input' },
+      { id: 'dec-1', text: 'Decision' },
+      { id: 'term-1', text: 'Launch' },
+    ])
+  })
+
+  it('opens inline shape text editor on Enter when selected and suppresses static canvas label while editing', () => {
+    const fillText = vi.fn()
+    const mockContext = {
+      setTransform: vi.fn(),
+      clearRect: vi.fn(),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      rect: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+      rotate: vi.fn(),
+      beginPath: vi.fn(),
+      arc: vi.fn(),
+      ellipse: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      closePath: vi.fn(),
+      clip: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      setLineDash: vi.fn(),
+      drawImage: vi.fn(),
+      fillText,
+    } as unknown as CanvasRenderingContext2D
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(mockContext)
+
+    const rafCallbacks: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb)
+      return rafCallbacks.length
+    })
+    vi.stubGlobal('cancelAnimationFrame', vi.fn())
+
+    const shape: CanvasObject = {
+      id: 'proc-enter',
+      type: 'rectangle',
+      x: 120,
+      y: 120,
+      width: 180,
+      height: 72,
+      rotation: 0,
+      fill: '#FAF9F5',
+      stroke: '#20211F',
+      strokeWidth: 2,
+      text: 'Process',
+    }
+    useCanvasStore.getState().reset([shape])
+    useCanvasStore.getState().setActiveTool('select')
+    useCanvasStore.getState().setSelectedIds(['proc-enter'])
+
+    const { getByRole } = render(<CanvasStage />)
+    rafCallbacks.shift()?.(0)
+    expect(fillText).toHaveBeenCalledWith('Process', expect.any(Number), expect.any(Number))
+    fillText.mockClear()
+
+    fireEvent.keyDown(window, { key: 'Enter' })
+    const editor = getByRole('textbox', { name: 'Shape text' }) as HTMLTextAreaElement
+    expect(document.activeElement).toBe(editor)
+    expect(editor.value).toBe('Process')
+
+    // Redraw while editor is active: static label must be suppressed
+    rafCallbacks.shift()?.(16)
+    expect(fillText).not.toHaveBeenCalled()
+
+    // Shift+Enter inserts newline without committing prematurely, Enter commits
+    fireEvent.change(editor, { target: { value: 'Step 1\nStep 2' } })
+    fireEvent.keyDown(editor, { key: 'Enter', shiftKey: true })
+    expect(useCanvasStore.getState().objects[0]?.text).toBe('Process')
+
+    fireEvent.keyDown(editor, { key: 'Enter' })
+    expect(useCanvasStore.getState().objects[0]?.text).toBe('Step 1\nStep 2')
+  })
+
+  it('wraps long unbroken strings of h and j inside a Process box, clips to inner bounds, and supports select/edit/delete', () => {
+    const fillText = vi.fn()
+    const clip = vi.fn()
+    const rect = vi.fn()
+    const mockContext = {
+      setTransform: vi.fn(),
+      clearRect: vi.fn(),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      rect,
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+      rotate: vi.fn(),
+      beginPath: vi.fn(),
+      arc: vi.fn(),
+      ellipse: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      closePath: vi.fn(),
+      clip,
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      setLineDash: vi.fn(),
+      drawImage: vi.fn(),
+      measureText: (value: string) => ({ width: value.length * 8 }),
+      fillText,
+    } as unknown as CanvasRenderingContext2D
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(mockContext)
+
+    const rafCallbacks: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb)
+      return rafCallbacks.length
+    })
+    vi.stubGlobal('cancelAnimationFrame', vi.fn())
+
+    const longUnbrokenText = `${'h'.repeat(120)}${'j'.repeat(120)}`
+    const processShape: CanvasObject = {
+      id: 'proc-long',
+      type: 'rectangle',
+      x: 100,
+      y: 120,
+      width: 180,
+      height: 72,
+      rotation: 0,
+      fill: '#FAF9F5',
+      stroke: '#20211F',
+      strokeWidth: 2,
+      text: 'Process',
+    }
+    useCanvasStore.getState().reset([processShape])
+    useCanvasStore.getState().setActiveTool('select')
+
+    const { container, getByRole } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    // Select and edit the Process box with a very long unbroken h/j string
+    fireEvent.pointerDown(canvas, { pointerId: 20, clientX: 140, clientY: 150, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 20, clientX: 140, clientY: 150 })
+    expect(useCanvasStore.getState().selectedIds).toEqual(['proc-long'])
+
+    fireEvent.doubleClick(canvas, { clientX: 140, clientY: 150 })
+    const editor = getByRole('textbox', { name: 'Shape text' }) as HTMLTextAreaElement
+    fireEvent.change(editor, { target: { value: longUnbrokenText } })
+    fireEvent.keyDown(editor, { key: 'Enter' })
+
+    expect(useCanvasStore.getState().objects[0]?.text).toBe(longUnbrokenText)
+
+    fillText.mockClear()
+    clip.mockClear()
+    rect.mockClear()
+    rafCallbacks.at(-1)?.(16)
+
+    // Expect wrapped lines within 180 - 2 * (180 * 0.12) = 136.8px -> max 17 chars at 8px/char => 15 lines
+    expect(fillText.mock.calls.length).toBeGreaterThan(10)
+    for (const [renderedLine] of fillText.mock.calls) {
+      expect(typeof renderedLine).toBe('string')
+      expect((renderedLine as string).length * 8).toBeLessThanOrEqual(180 - 180 * 0.24)
+    }
+
+    // Verify inner-bounds clip rect was applied before drawing wrapped lines
+    expect(clip).toHaveBeenCalledTimes(1)
+    const paddingX = 180 * 0.12
+    const paddingY = 8
+    expect(rect).toHaveBeenCalledWith(
+      paddingX,
+      paddingY,
+      180 - paddingX * 2,
+      72 - paddingY * 2,
+    )
+
+    // Verify the shape can still be selected, edited again, and deleted normally
+    fireEvent.doubleClick(canvas, { clientX: 140, clientY: 150 })
+    const reopened = getByRole('textbox', { name: 'Shape text' }) as HTMLTextAreaElement
+    expect(reopened.value).toBe(longUnbrokenText)
+    fireEvent.change(reopened, { target: { value: 'Cleaned up' } })
+    fireEvent.keyDown(reopened, { key: 'Enter' })
+    expect(useCanvasStore.getState().objects[0]?.text).toBe('Cleaned up')
+
+    useCanvasStore.getState().commitObjects([])
+    expect(useCanvasStore.getState().objects).toEqual([])
+  })
 })

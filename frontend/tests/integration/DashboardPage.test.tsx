@@ -194,4 +194,81 @@ describe('DashboardPage', () => {
     expect(screen.getByText(/1 ELEMENT$/)).toBeTruthy()
     expect(screen.getByText(/2 ELEMENTS/)).toBeTruthy()
   })
+
+  it('renders freehand board thumbnails without mixing pressure values into coordinates', () => {
+    const strokeBoard = sampleBoard({
+      id: 'b-freehand',
+      title: 'Sketch board',
+      objects: [
+        {
+          id: 'free-1',
+          type: 'freehand',
+          x: 100,
+          y: 200,
+          width: 40,
+          height: 30,
+          rotation: 0,
+          fill: 'transparent',
+          stroke: '#08090B',
+          strokeWidth: 2,
+          pointsFormat: 'xy-pressure-v1',
+          points: [0, 0, 0.5, 20, 10, 0.5, 40, 30, 0.5],
+        },
+      ],
+    })
+    saveBoards([strokeBoard])
+    vi.spyOn(persistence, 'loadPersistedBoards').mockResolvedValue([strokeBoard])
+
+    const { container } = render(
+      <MemoryRouter>
+        <DashboardPage />
+      </MemoryRouter>,
+    )
+
+    const polyline = container.querySelector('.board-thumbnail-art polyline')
+    expect(polyline).toBeTruthy()
+    expect(polyline?.getAttribute('points')).toBe('100,200 120,210 140,230')
+  })
+
+  it('toggles chronological and alphabetical sorting cleanly via Sort control', () => {
+    saveBoards([
+      sampleBoard({ id: 'b-zeta', title: 'Zeta flow' }),
+      sampleBoard({ id: 'b-alpha', title: 'Alpha diagram' }),
+    ])
+    vi.spyOn(persistence, 'loadPersistedBoards').mockResolvedValue([])
+
+    render(
+      <MemoryRouter>
+        <DashboardPage />
+      </MemoryRouter>,
+    )
+
+    const sortButton = screen.getByRole('button', { name: /Sort: Recent/i })
+    expect(screen.getByText('RECENT')).toBeTruthy()
+
+    fireEvent.click(sortButton)
+    expect(screen.getByRole('button', { name: /Sort: A–Z/i }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText('ALPHABETICAL')).toBeTruthy()
+    const openLinks = screen.getAllByRole('button', { name: /^Open /i })
+    expect(openLinks[0].getAttribute('aria-label')).toBe('Open Alpha diagram')
+    expect(openLinks[1].getAttribute('aria-label')).toBe('Open Zeta flow')
+  })
+
+  it('surfaces a dismissible status notice when browser database sync fails', async () => {
+    saveBoards([sampleBoard({ id: 'b-1', title: 'Local cache board' })])
+    vi.spyOn(persistence, 'loadPersistedBoards').mockRejectedValue(new Error('IndexedDB blocked'))
+
+    render(
+      <MemoryRouter>
+        <DashboardPage />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toBeTruthy()
+    })
+    expect(screen.getByText(/Browser database unavailable/i)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss storage notice' }))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
 })

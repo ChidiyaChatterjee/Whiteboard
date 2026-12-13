@@ -77,4 +77,43 @@ describe('WorkspacePage local autosave setting', () => {
     expect(persistence.savePersistedBoard).toHaveBeenCalledTimes(1)
     expect(screen.getByText('SAVED')).toBeTruthy()
   })
+
+  it('inserts a library shape, edits its label via Enter without firing shortcuts/delete, and persists the label', async () => {
+    render(
+      <MemoryRouter initialEntries={['/board/board-1']}>
+        <Routes>
+          <Route path="/board/:id" element={<WorkspacePage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Shape library' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Process' }))
+    expect(useCanvasStore.getState().objects).toHaveLength(1)
+
+    fireEvent.keyDown(window, { key: 'Enter' })
+    const editor = screen.getByRole('textbox', { name: 'Shape text' }) as HTMLTextAreaElement
+    expect(editor.value).toBe('Process')
+
+    // Shortcuts and deletion keys while editor is focused must not switch tools or delete the shape
+    for (const key of ['v', 'h', 'r', 'o', 'a', 'p', 't', 'e', 'Delete', 'Backspace']) {
+      fireEvent.keyDown(editor, { key })
+      fireEvent.keyDown(window, { key })
+    }
+    expect(useCanvasStore.getState().activeTool).toBe('select')
+    expect(useCanvasStore.getState().objects).toHaveLength(1)
+
+    fireEvent.change(editor, { target: { value: 'Auth Service' } })
+    fireEvent.keyDown(editor, { key: 'Enter' })
+
+    expect(useCanvasStore.getState().objects[0]?.text).toBe('Auth Service')
+
+    await act(async () => {
+      vi.advanceTimersByTime(600)
+      await Promise.resolve()
+    })
+
+    expect(loadBoards()[0]?.objects[0]?.text).toBe('Auth Service')
+    expect(persistence.savePersistedBoard).toHaveBeenCalled()
+  })
 })

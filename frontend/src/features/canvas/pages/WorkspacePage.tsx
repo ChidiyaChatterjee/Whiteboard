@@ -236,7 +236,7 @@ export function WorkspacePage() {
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (isEditableTarget(event.target)) return
+      if (isEditableTarget(event.target) || isEditableTarget(document.activeElement)) return
       if (event.key === 'Delete' || event.key === 'Backspace') {
         deleteSelected()
       }

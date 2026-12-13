@@ -72,4 +72,24 @@ describe('TemplatesPage', () => {
     expect(boards[0].title).toBe('System map (Copy)')
     expect(boards[0].id).not.toBe('existing-system-map')
   })
+
+  it('opens an enlarged template preview modal and creates a board from inside it', () => {
+    vi.spyOn(persistence, 'savePersistedBoard').mockResolvedValue()
+
+    render(
+      <MemoryRouter>
+        <TemplatesPage />
+      </MemoryRouter>,
+    )
+
+    const previewTriggers = screen.getAllByRole('button', { name: 'Enlarge schematic preview' })
+    fireEvent.click(previewTriggers[1])
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Workshop flow' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Use this template/i }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(loadBoards()[0].title).toBe('Workshop flow')
+    expect(mockNavigate).toHaveBeenCalledTimes(1)
+  })
 })
