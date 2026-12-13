@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { serializeBoardJson, serializeBoardSvg } from './boardExport'
-import { migrateBoardDocument } from '../features/editor/validation/boardDocumentSchema'
-import type { CanvasObject } from '../types/canvas'
+import { serializeBoardJson, serializeBoardSvg } from '../../src/services/boardExport'
+import { migrateBoardDocument } from '../../src/features/editor/validation/boardDocumentSchema'
+import type { CanvasObject } from '../../src/types/canvas'
 
 describe('board export', () => {
   it('exports versioned JSON with explicit freehand point formats', () => {

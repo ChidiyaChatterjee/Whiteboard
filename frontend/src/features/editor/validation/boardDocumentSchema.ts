@@ -36,6 +36,8 @@ export const canvasObjectSchema = z.object({
   ).max(14_000_000).optional(),
 })
 
+export const CURRENT_BOARD_SCHEMA_VERSION = 2
+
 export const boardImportSchema = z.object({
   version: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   id: z.string().max(200).optional(),

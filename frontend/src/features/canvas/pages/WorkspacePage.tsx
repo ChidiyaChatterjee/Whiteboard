@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowRight,
@@ -38,6 +38,7 @@ import { migrateBoardDocument } from '../../editor/validation/boardDocumentSchem
 import { serializeBoardJson, serializeBoardSvg } from '../../../services/boardExport'
 import { loadPersistedBoards, savePersistedBoard } from '../../../services/persistence'
 import { useCanvasStore } from '../../../stores/canvasStore'
+import { useSettingsStore } from '../../../stores/settingsStore'
 import { loadBoards, saveBoards } from '../../../services/boardStorage'
 import type { CanvasObject, CanvasTool } from '../../../types/canvas'
 
@@ -126,6 +127,7 @@ export function WorkspacePage() {
   const clipboardRef = useRef<CanvasObject[]>([])
   const saveAttemptRef = useRef(0)
   const [shareNotice, setShareNotice] = useState('')
+  const localAutosave = useSettingsStore((state) => state.localAutosave)
   const {
     objects,
     selectedIds,
@@ -162,7 +164,7 @@ export function WorkspacePage() {
     }
   }, [exportOpen])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let cancelled = false
     const board = loadBoards().find((item) => item.id === id)
     reset(board?.objects ?? [])
@@ -171,6 +173,7 @@ export function WorkspacePage() {
         if (cancelled || board) return
         const persisted = boards.find((item) => item.id === id)
         if (persisted) {
+          setTitle(persisted.title)
           reset(persisted.objects)
         }
       })
@@ -185,12 +188,10 @@ export function WorkspacePage() {
   }, [id, reset])
 
   useEffect(() => {
+    if (!id || !localAutosave) return
     const attempt = ++saveAttemptRef.current
-    const pending = id
-      ? window.setTimeout(() => setSaveState('saving'), 0)
-      : undefined
+    const pending = window.setTimeout(() => setSaveState('saving'), 0)
     const timeout = window.setTimeout(() => {
-      if (!id) return
       setSaveState('saving')
       const boards = loadBoards()
       const existing = boards.find((board) => board.id === id)
@@ -228,10 +229,10 @@ export function WorkspacePage() {
         })
     }, 500)
     return () => {
-      if (pending !== undefined) window.clearTimeout(pending)
+      window.clearTimeout(pending)
       window.clearTimeout(timeout)
     }
-  }, [objects, title, id])
+  }, [objects, title, id, localAutosave])
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
@@ -436,8 +437,8 @@ export function WorkspacePage() {
           <span className="workspace-action-divider" aria-hidden="true" />
           <div className="workspace-title">
             <input value={title} onChange={(event) => setTitle(event.target.value)} aria-label="Board title" />
-            <span className={`save-stamp is-${saveState}`} aria-live="polite">
-              {saveState === 'saving' ? 'SAVING' : saveState === 'error' ? 'SAVE ISSUE' : 'SAVED'}
+            <span className={`save-stamp is-${localAutosave ? saveState : 'paused'}`} aria-live="polite">
+              {!localAutosave ? 'PAUSED' : saveState === 'saving' ? 'SAVING' : saveState === 'error' ? 'SAVE ISSUE' : 'SAVED'}
             </span>
           </div>
         </div>

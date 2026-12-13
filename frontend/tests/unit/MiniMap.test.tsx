@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { MiniMap } from './MiniMap'
+import { MiniMap } from '../../src/features/canvas/components/MiniMap'
 
 describe('MiniMap', () => {
   it('uses freehand bounds and renders the actual stroke path', () => {

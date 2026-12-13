@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useCanvasStore } from '../../../stores/canvasStore'
+import { useSettingsStore } from '../../../stores/settingsStore'
 import type { CanvasObject } from '../../../types/canvas'
 import {
   readFreehandPoints,
@@ -117,6 +118,7 @@ export function CanvasStage() {
     setActiveTool,
     setZoom,
   } = useCanvasStore()
+  const canvasGrid = useSettingsStore((state) => state.canvasGrid)
 
   useLayoutEffect(() => {
     if (!textEditorIsOpen) return
@@ -359,12 +361,49 @@ export function CanvasStage() {
         }
 
         if (object.text) {
+          context.save()
           context.fillStyle = '#20211F'
           context.font = object.type === 'sticky' ? '16px Caveat' : '14px Instrument Sans'
-          context.textBaseline = 'top'
-          const padding = object.type === 'sticky' ? 18 : 10
           const lines = object.text.split('\n')
-          lines.forEach((line, index) => context.fillText(line, padding, padding + index * 18, object.width - padding * 2))
+          const centeredShape = object.type === 'rectangle' ||
+            object.type === 'ellipse' ||
+            object.type === 'diamond'
+          if (centeredShape) {
+            context.beginPath()
+            if (object.type === 'ellipse') {
+              context.ellipse(object.width / 2, object.height / 2, object.width / 2, object.height / 2, 0, 0, Math.PI * 2)
+            } else if (object.type === 'diamond') {
+              context.moveTo(object.width / 2, 0)
+              context.lineTo(object.width, object.height / 2)
+              context.lineTo(object.width / 2, object.height)
+              context.lineTo(0, object.height / 2)
+              context.closePath()
+            } else {
+              context.rect(0, 0, object.width, object.height)
+            }
+            context.clip()
+            context.textAlign = 'center'
+            context.textBaseline = 'middle'
+            const lineHeight = 18
+            const firstLineY = (object.height - lines.length * lineHeight) / 2 + lineHeight / 2
+            const horizontalPadding = object.type === 'diamond' ? object.width * 0.2 : object.width * 0.12
+            lines.forEach((line, index) => {
+              context.fillText(
+                line,
+                object.width / 2,
+                firstLineY + index * lineHeight,
+                object.width - horizontalPadding * 2,
+              )
+            })
+          } else {
+            context.textAlign = 'left'
+            context.textBaseline = 'top'
+            const padding = object.type === 'sticky' ? 18 : 10
+            lines.forEach((line, index) => {
+              context.fillText(line, padding, padding + index * 18, object.width - padding * 2)
+            })
+          }
+          context.restore()
         }
 
         if (selectedIds.includes(object.id)) {
@@ -792,7 +831,7 @@ export function CanvasStage() {
   }
 
   return (
-    <div className="canvas-stage" ref={containerRef}>
+    <div className={`canvas-stage${canvasGrid ? '' : ' is-grid-hidden'}`} ref={containerRef}>
       <canvas
         ref={canvasRef}
         onPointerDown={pointerDown}

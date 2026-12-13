@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { migrateBoardDocument } from './boardDocumentSchema'
+import { migrateBoardDocument } from '../../src/features/editor/validation/boardDocumentSchema'
 
 const board = (version: 0 | 1 | 2, pointsFormat?: 'xy-v1' | 'xy-pressure-v1', points = [0, 0, 0.5, 10, 0, 0.5]) => ({
   version,

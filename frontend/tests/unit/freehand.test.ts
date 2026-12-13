@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { CanvasObject } from '../../../types/canvas'
+import type { CanvasObject } from '../../src/types/canvas'
 import {
   hitTestFreehand,
   readFreehandPoints,
   splitFreehandBySweptCircle,
-} from './freehand'
+} from '../../src/features/canvas/geometry/freehand'
 
 function stroke(points: number[], pointsFormat: CanvasObject['pointsFormat'] = 'xy-pressure-v1'): CanvasObject {
   return {

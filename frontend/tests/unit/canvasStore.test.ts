@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { useCanvasStore } from './canvasStore'
+import { useCanvasStore } from '../../src/stores/canvasStore'
 
 describe('canvasStore', () => {
   beforeEach(() => {

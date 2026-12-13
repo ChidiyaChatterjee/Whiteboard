@@ -58,4 +58,5 @@ export interface BoardDocument {
   objects: CanvasObject[]
   updatedAt: string
   createdAt: string
+  seedKey?: string
 }

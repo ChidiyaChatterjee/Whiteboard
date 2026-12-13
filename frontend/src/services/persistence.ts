@@ -1,8 +1,13 @@
+import { deduplicateBoards, normalizeBoard } from './boardStorage'
 import type { BoardDocument } from '../types/canvas'
 
 const DATABASE_NAME = 'whiteboard.documents'
 const STORE_NAME = 'boards'
 const DATABASE_VERSION = 2
+
+function isIndexedDbAvailable(): boolean {
+  return typeof indexedDB !== 'undefined'
+}
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -39,13 +44,14 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 export async function loadPersistedBoards(): Promise<BoardDocument[]> {
+  if (!isIndexedDbAvailable()) return []
   const database = await openDatabase()
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, 'readonly')
     const request = transaction.objectStore(STORE_NAME).getAll()
     let boards: BoardDocument[] = []
     request.onsuccess = () => {
-      boards = request.result as BoardDocument[]
+      boards = deduplicateBoards((request.result as BoardDocument[]) ?? [])
     }
     transaction.oncomplete = () => {
       database.close()
@@ -63,10 +69,26 @@ export async function loadPersistedBoards(): Promise<BoardDocument[]> {
 }
 
 export async function savePersistedBoard(board: BoardDocument): Promise<void> {
+  if (!isIndexedDbAvailable()) return
+  const normalized = normalizeBoard(board)
   const database = await openDatabase()
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, 'readwrite')
-    transaction.objectStore(STORE_NAME).put(board)
+    const store = transaction.objectStore(STORE_NAME)
+    if (normalized.seedKey) {
+      const existingRequest = store.getAll()
+      existingRequest.onsuccess = () => {
+        const existing = (existingRequest.result as BoardDocument[]) ?? []
+        const duplicateSeed = existing.some(
+          (item) => item.seedKey === normalized.seedKey && item.id !== normalized.id,
+        )
+        if (!duplicateSeed) {
+          store.put(normalized)
+        }
+      }
+    } else {
+      store.put(normalized)
+    }
     transaction.oncomplete = () => {
       database.close()
       resolve()
@@ -82,7 +104,43 @@ export async function savePersistedBoard(board: BoardDocument): Promise<void> {
   })
 }
 
+export async function savePersistedBoards(boards: BoardDocument[]): Promise<void> {
+  if (!isIndexedDbAvailable() || !boards.length) return
+  const deduped = deduplicateBoards(boards)
+  const database = await openDatabase()
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, 'readwrite')
+    const store = transaction.objectStore(STORE_NAME)
+    const existingRequest = store.getAll()
+    existingRequest.onsuccess = () => {
+      const existing = (existingRequest.result as BoardDocument[]) ?? []
+      const existingSeedKeys = new Map<string, string>()
+      for (const item of existing) {
+        if (item.seedKey) existingSeedKeys.set(item.seedKey, item.id)
+      }
+      for (const board of deduped) {
+        const existingSeedOwner = board.seedKey ? existingSeedKeys.get(board.seedKey) : undefined
+        if (existingSeedOwner && existingSeedOwner !== board.id) continue
+        store.put(board)
+      }
+    }
+    transaction.oncomplete = () => {
+      database.close()
+      resolve()
+    }
+    transaction.onerror = () => {
+      database.close()
+      reject(transaction.error)
+    }
+    transaction.onabort = () => {
+      database.close()
+      reject(transaction.error ?? new Error('IndexedDB batch save was aborted.'))
+    }
+  })
+}
+
 export async function deletePersistedBoard(boardId: string): Promise<void> {
+  if (!isIndexedDbAvailable()) return
   const database = await openDatabase()
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, 'readwrite')
@@ -101,3 +159,4 @@ export async function deletePersistedBoard(boardId: string): Promise<void> {
     }
   })
 }
+

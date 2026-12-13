@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CanvasStage } from './CanvasStage'
-import { useCanvasStore } from '../../../stores/canvasStore'
-import type { CanvasObject } from '../../../types/canvas'
+import { CanvasStage } from '../../src/features/canvas/components/CanvasStage'
+import { useCanvasStore } from '../../src/stores/canvasStore'
+import { useSettingsStore } from '../../src/stores/settingsStore'
+import type { CanvasObject } from '../../src/types/canvas'
 
 const originalCaptureDescriptor = Object.getOwnPropertyDescriptor(
   HTMLCanvasElement.prototype,
@@ -27,6 +28,8 @@ const stroke: CanvasObject = {
 
 describe('CanvasStage interactions', () => {
   beforeEach(() => {
+    window.localStorage.clear()
+    useSettingsStore.getState().hydrateSettings()
     useCanvasStore.getState().reset([stroke])
     useCanvasStore.getState().setActiveTool('eraser')
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
@@ -42,6 +45,7 @@ describe('CanvasStage interactions', () => {
 
   afterEach(() => {
     cleanup()
+    window.localStorage.clear()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     if (originalCaptureDescriptor) {
@@ -285,5 +289,21 @@ describe('CanvasStage interactions', () => {
     expect(useCanvasStore.getState().objects).toMatchObject([
       { id: 'existing-note', type: 'sticky', text: 'Updated note' },
     ])
+  })
+
+  it('toggles canvas grid visibility class when canvasGrid setting changes', () => {
+    const { container } = render(<CanvasStage />)
+    const stage = container.querySelector('.canvas-stage')
+    expect(stage?.classList.contains('is-grid-hidden')).toBe(false)
+
+    act(() => {
+      useSettingsStore.getState().setCanvasGrid(false)
+    })
+    expect(stage?.classList.contains('is-grid-hidden')).toBe(true)
+
+    act(() => {
+      useSettingsStore.getState().setCanvasGrid(true)
+    })
+    expect(stage?.classList.contains('is-grid-hidden')).toBe(false)
   })
 })

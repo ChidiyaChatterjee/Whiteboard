@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { CanvasObject } from '../../../types/canvas'
+import type { CanvasObject } from '../../src/types/canvas'
 import {
   getObjectBounds,
   getSelectionHandles,
   hitTestObject,
   resizeCanvasObject,
-} from './objectGeometry'
+} from '../../src/features/canvas/geometry/objectGeometry'
 
 describe('canvas object geometry', () => {
   it('hit-tests rotated shapes in their transformed coordinate system', () => {
