@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
+import { setWorkspaceScope } from '../../src/services/authService'
 import {
+  GUEST_STORAGE_KEY,
+  GuestLimitError,
+  LEGACY_STORAGE_KEY,
   createBoard,
   deduplicateBoards,
   duplicateBoardDocument,
@@ -8,6 +12,7 @@ import {
   getUniqueSequentialTitle,
   getUniqueTemplateTitle,
   loadBoards,
+  loadLegacyLocalBoards,
   reconcileBoardsWithPersisted,
   saveBoards,
   seedBoardsIdempotent,
@@ -29,6 +34,7 @@ function makeBoard(overrides: Partial<BoardDocument> = {}): BoardDocument {
 describe('boardStorage', () => {
   beforeEach(() => {
     localStorage.clear()
+    setWorkspaceScope({ mode: 'guest' })
   })
 
   it('deduplicates boards by id and seedKey, keeping the newer updatedAt record', () => {
@@ -44,15 +50,15 @@ describe('boardStorage', () => {
     expect(deduped[1]).toMatchObject({ id: 's-2', seedKey: 'seed:welcome', title: 'Seed 2' })
   })
 
-  it('cleans up existing duplicate records from localStorage on loadBoards', () => {
+  it('cleans up existing duplicate records from guest localStorage on loadBoards', () => {
     const first = makeBoard({ id: 'dup-1', title: 'First', updatedAt: '2026-01-01T00:00:00.000Z' })
     const second = makeBoard({ id: 'dup-1', title: 'Second', updatedAt: '2026-01-02T00:00:00.000Z' })
-    localStorage.setItem('whiteboard.boards.v1', JSON.stringify([first, second]))
+    localStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify([first, second]))
 
     const loaded = loadBoards()
     expect(loaded).toHaveLength(1)
     expect(loaded[0].title).toBe('Second')
-    expect(JSON.parse(localStorage.getItem('whiteboard.boards.v1') ?? '[]')).toHaveLength(1)
+    expect(JSON.parse(localStorage.getItem(GUEST_STORAGE_KEY) ?? '[]')).toHaveLength(1)
   })
 
   it('makes upsertBoard and seedBoardsIdempotent idempotent across duplicate calls', () => {
@@ -156,5 +162,68 @@ describe('boardStorage', () => {
         { title: 'Roadmap 2' },
       ]),
     ).toBe('Roadmap 3')
+  })
+
+  it('enforces guest limits (3 boards, 50 elements) and keeps guest, legacy, and user namespaces isolated', () => {
+    localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify([makeBoard({ id: 'legacy-1', title: 'Legacy Board' })]))
+
+    for (let i = 1; i <= 3; i += 1) {
+      upsertBoard(createBoard(`Guest ${i}`))
+    }
+    expect(loadBoards()).toHaveLength(3)
+    expect(() => upsertBoard(createBoard('Guest 4'))).toThrow(GuestLimitError)
+
+    const objects50 = Array.from({ length: 50 }, (_, idx) => ({
+      id: `obj-${idx}`,
+      type: 'rectangle' as const,
+      x: idx * 10,
+      y: 10,
+      width: 40,
+      height: 40,
+      rotation: 0,
+      fill: '#fff',
+      stroke: '#000',
+      strokeWidth: 1,
+    }))
+    const firstGuest = loadBoards()[0]
+    upsertBoard({ ...firstGuest, objects: objects50 })
+    expect(loadBoards()[0].objects).toHaveLength(50)
+
+    const objects51 = [...objects50, { ...objects50[0], id: 'obj-51' }]
+    expect(() => upsertBoard({ ...firstGuest, objects: objects51 })).toThrow(GuestLimitError)
+
+    // Even if storage is manually tampered with, loadBoards clamps back to guest limits on reload
+    localStorage.setItem(
+      GUEST_STORAGE_KEY,
+      JSON.stringify([
+        ...loadBoards().map((b, i) => (i === 0 ? { ...b, objects: objects51 } : b)),
+        makeBoard({ id: 'tampered-4', title: 'Tampered 4th' }),
+      ]),
+    )
+    const reloadedGuest = loadBoards()
+    expect(reloadedGuest).toHaveLength(3)
+    expect(reloadedGuest[0].objects).toHaveLength(50)
+
+    // Switching to User A isolates boards and lifts guest limits cleanly
+    setWorkspaceScope({ mode: 'account', userId: 'user-a' })
+    expect(loadBoards()).toHaveLength(0)
+    for (let i = 1; i <= 4; i += 1) {
+      upsertBoard(createBoard(`User A ${i}`))
+    }
+    expect(loadBoards()).toHaveLength(4)
+
+    // Switching to User B hides User A and Guest boards
+    setWorkspaceScope({ mode: 'account', userId: 'user-b' })
+    expect(loadBoards()).toHaveLength(0)
+    upsertBoard(createBoard('User B 1'))
+
+    // Returning to Guest shows original 3 Guest boards cleanly; legacy stays preserved untouched
+    setWorkspaceScope({ mode: 'guest' })
+    expect(loadBoards()).toHaveLength(3)
+    expect(loadLegacyLocalBoards().map((b) => b.title)).toEqual(['Legacy Board'])
+
+    // Returning to User A preserves all 4 User A boards
+    setWorkspaceScope({ mode: 'account', userId: 'user-a' })
+    expect(loadBoards()).toHaveLength(4)
   })
 })

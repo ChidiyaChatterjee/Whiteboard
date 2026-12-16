@@ -1,5 +1,11 @@
-import { deduplicateBoards, normalizeBoard } from './boardStorage'
+import { GUEST_MAX_BOARDS, GUEST_MAX_ELEMENTS_PER_BOARD } from '../features/workspace/limits'
 import type { BoardDocument } from '../types/canvas'
+import { getWorkspaceScope, type WorkspaceScope } from './authService'
+import {
+  deduplicateBoards,
+  normalizeBoard,
+  stampBoardScope,
+} from './boardStorage'
 
 const DATABASE_NAME = 'whiteboard.documents'
 const STORE_NAME = 'boards'
@@ -43,7 +49,31 @@ function openDatabase(): Promise<IDBDatabase> {
   })
 }
 
-export async function loadPersistedBoards(): Promise<BoardDocument[]> {
+function recordMatchesScope(record: BoardDocument, scope: WorkspaceScope): boolean {
+  if (scope.mode === 'account') {
+    return record.scope === 'account' && record.ownerId === scope.userId
+  }
+  return record.scope === 'guest' && !record.ownerId
+}
+
+function isLegacyUntaggedRecord(record: BoardDocument): boolean {
+  return !record.scope && !record.ownerId
+}
+
+function clampGuestBoard(board: BoardDocument, scope: WorkspaceScope): BoardDocument {
+  if (scope.mode !== 'guest') return board
+  return {
+    ...board,
+    objects:
+      board.objects.length > GUEST_MAX_ELEMENTS_PER_BOARD
+        ? board.objects.slice(0, GUEST_MAX_ELEMENTS_PER_BOARD)
+        : board.objects,
+  }
+}
+
+export async function loadPersistedBoards(
+  scope: WorkspaceScope = getWorkspaceScope(),
+): Promise<BoardDocument[]> {
   if (!isIndexedDbAvailable()) return []
   const database = await openDatabase()
   return new Promise((resolve, reject) => {
@@ -51,7 +81,10 @@ export async function loadPersistedBoards(): Promise<BoardDocument[]> {
     const request = transaction.objectStore(STORE_NAME).getAll()
     let boards: BoardDocument[] = []
     request.onsuccess = () => {
-      boards = deduplicateBoards((request.result as BoardDocument[]) ?? [])
+      const all = (request.result as BoardDocument[]) ?? []
+      const scoped = all.filter((item) => recordMatchesScope(item, scope))
+      const deduped = deduplicateBoards(scoped).map((item) => clampGuestBoard(item, scope))
+      boards = scope.mode === 'guest' ? deduped.slice(0, GUEST_MAX_BOARDS) : deduped
     }
     transaction.oncomplete = () => {
       database.close()
@@ -68,25 +101,94 @@ export async function loadPersistedBoards(): Promise<BoardDocument[]> {
   })
 }
 
-export async function savePersistedBoard(board: BoardDocument): Promise<void> {
+export async function loadLegacyPersistedBoards(): Promise<BoardDocument[]> {
+  if (!isIndexedDbAvailable()) return []
+  const database = await openDatabase()
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, 'readonly')
+    const request = transaction.objectStore(STORE_NAME).getAll()
+    let boards: BoardDocument[] = []
+    request.onsuccess = () => {
+      const all = (request.result as BoardDocument[]) ?? []
+      boards = deduplicateBoards(all.filter(isLegacyUntaggedRecord))
+    }
+    transaction.oncomplete = () => {
+      database.close()
+      resolve(boards)
+    }
+    transaction.onerror = () => {
+      database.close()
+      reject(transaction.error ?? request.error)
+    }
+    transaction.onabort = () => {
+      database.close()
+      reject(transaction.error ?? new Error('IndexedDB read was aborted.'))
+    }
+  })
+}
+
+export async function clearLegacyPersistedBoards(boardIds?: string[]): Promise<void> {
   if (!isIndexedDbAvailable()) return
-  const normalized = normalizeBoard(board)
   const database = await openDatabase()
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, 'readwrite')
     const store = transaction.objectStore(STORE_NAME)
-    if (normalized.seedKey) {
-      const existingRequest = store.getAll()
-      existingRequest.onsuccess = () => {
-        const existing = (existingRequest.result as BoardDocument[]) ?? []
-        const duplicateSeed = existing.some(
-          (item) => item.seedKey === normalized.seedKey && item.id !== normalized.id,
-        )
-        if (!duplicateSeed) {
-          store.put(normalized)
+    const request = store.getAll()
+    request.onsuccess = () => {
+      const all = (request.result as BoardDocument[]) ?? []
+      for (const item of all) {
+        if (!isLegacyUntaggedRecord(item)) continue
+        if (!boardIds || boardIds.includes(item.id)) {
+          store.delete(item.id)
         }
       }
-    } else {
+    }
+    transaction.oncomplete = () => {
+      database.close()
+      resolve()
+    }
+    transaction.onerror = () => {
+      database.close()
+      reject(transaction.error)
+    }
+    transaction.onabort = () => {
+      database.close()
+      reject(transaction.error ?? new Error('IndexedDB cleanup was aborted.'))
+    }
+  })
+}
+
+export async function savePersistedBoard(
+  board: BoardDocument,
+  scope: WorkspaceScope = getWorkspaceScope(),
+): Promise<void> {
+  if (!isIndexedDbAvailable()) return
+  const normalized = clampGuestBoard(stampBoardScope(normalizeBoard(board), scope), scope)
+  const database = await openDatabase()
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, 'readwrite')
+    const store = transaction.objectStore(STORE_NAME)
+    const existingRequest = store.getAll()
+    existingRequest.onsuccess = () => {
+      const existingAll = (existingRequest.result as BoardDocument[]) ?? []
+      const existingSameId = existingAll.find((item) => item.id === normalized.id)
+      // Never overwrite a board owned by a different scope/user or untagged legacy work
+      if (existingSameId && !recordMatchesScope(existingSameId, scope)) {
+        return
+      }
+
+      const existingInScope = existingAll.filter((item) => recordMatchesScope(item, scope))
+      if (!existingSameId && scope.mode === 'guest' && existingInScope.length >= GUEST_MAX_BOARDS) {
+        return
+      }
+
+      if (normalized.seedKey) {
+        const duplicateSeed = existingInScope.some(
+          (item) => item.seedKey === normalized.seedKey && item.id !== normalized.id,
+        )
+        if (duplicateSeed) return
+      }
+
       store.put(normalized)
     }
     transaction.oncomplete = () => {
@@ -104,23 +206,37 @@ export async function savePersistedBoard(board: BoardDocument): Promise<void> {
   })
 }
 
-export async function savePersistedBoards(boards: BoardDocument[]): Promise<void> {
+export async function savePersistedBoards(
+  boards: BoardDocument[],
+  scope: WorkspaceScope = getWorkspaceScope(),
+): Promise<void> {
   if (!isIndexedDbAvailable() || !boards.length) return
-  const deduped = deduplicateBoards(boards)
+  const deduped = deduplicateBoards(boards).map((item) =>
+    clampGuestBoard(stampBoardScope(item, scope), scope),
+  )
   const database = await openDatabase()
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, 'readwrite')
     const store = transaction.objectStore(STORE_NAME)
     const existingRequest = store.getAll()
     existingRequest.onsuccess = () => {
-      const existing = (existingRequest.result as BoardDocument[]) ?? []
+      const existingAll = (existingRequest.result as BoardDocument[]) ?? []
+      const existingById = new Map(existingAll.map((item) => [item.id, item]))
+      const existingInScope = existingAll.filter((item) => recordMatchesScope(item, scope))
       const existingSeedKeys = new Map<string, string>()
-      for (const item of existing) {
+      for (const item of existingInScope) {
         if (item.seedKey) existingSeedKeys.set(item.seedKey, item.id)
       }
+      let scopedCount = existingInScope.length
       for (const board of deduped) {
+        const existingSameId = existingById.get(board.id)
+        if (existingSameId && !recordMatchesScope(existingSameId, scope)) continue
+        if (!existingSameId && scope.mode === 'guest' && scopedCount >= GUEST_MAX_BOARDS) {
+          continue
+        }
         const existingSeedOwner = board.seedKey ? existingSeedKeys.get(board.seedKey) : undefined
         if (existingSeedOwner && existingSeedOwner !== board.id) continue
+        if (!existingSameId) scopedCount += 1
         store.put(board)
       }
     }
@@ -139,12 +255,22 @@ export async function savePersistedBoards(boards: BoardDocument[]): Promise<void
   })
 }
 
-export async function deletePersistedBoard(boardId: string): Promise<void> {
+export async function deletePersistedBoard(
+  boardId: string,
+  scope: WorkspaceScope = getWorkspaceScope(),
+): Promise<void> {
   if (!isIndexedDbAvailable()) return
   const database = await openDatabase()
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, 'readwrite')
-    transaction.objectStore(STORE_NAME).delete(boardId)
+    const store = transaction.objectStore(STORE_NAME)
+    const getReq = store.get(boardId)
+    getReq.onsuccess = () => {
+      const record = getReq.result as BoardDocument | undefined
+      if (record && recordMatchesScope(record, scope)) {
+        store.delete(boardId)
+      }
+    }
     transaction.oncomplete = () => {
       database.close()
       resolve()
@@ -155,8 +281,7 @@ export async function deletePersistedBoard(boardId: string): Promise<void> {
     }
     transaction.onabort = () => {
       database.close()
-      reject(transaction.error ?? new Error('IndexedDB deletion was aborted.'))
+      reject(transaction.error ?? new Error('IndexedDB delete was aborted.'))
     }
   })
 }
-

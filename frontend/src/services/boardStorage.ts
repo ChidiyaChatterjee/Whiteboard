@@ -1,6 +1,29 @@
+import { GUEST_MAX_BOARDS, GUEST_MAX_ELEMENTS_PER_BOARD } from '../features/workspace/limits'
 import type { BoardDocument, CanvasObject } from '../types/canvas'
+import { getWorkspaceScope, type WorkspaceScope } from './authService'
 
-const STORAGE_KEY = 'whiteboard.boards.v1'
+export const LEGACY_STORAGE_KEY = 'whiteboard.boards.v1'
+export const GUEST_STORAGE_KEY = 'whiteboard.guest.boards.v1'
+
+export function accountStorageKey(userId: string): string {
+  return `whiteboard.account.${userId}.boards.v1`
+}
+
+function resolveStorageKey(scope: WorkspaceScope = getWorkspaceScope()): string {
+  return scope.mode === 'account' ? accountStorageKey(scope.userId) : GUEST_STORAGE_KEY
+}
+
+export class GuestLimitError extends Error {
+  limitType: 'boards' | 'elements'
+  limit: number
+
+  constructor(limitType: 'boards' | 'elements', limit: number, message: string) {
+    super(message)
+    this.name = 'GuestLimitError'
+    this.limitType = limitType
+    this.limit = limit
+  }
+}
 
 function normalizeBoardObjects(objects: CanvasObject[]): CanvasObject[] {
   const seen = new Set<string>()
@@ -16,6 +39,18 @@ function normalizeBoardObjects(objects: CanvasObject[]): CanvasObject[] {
     seen.add(uniqueId)
     return { ...normalized, id: uniqueId }
   })
+}
+
+export function stampBoardScope(
+  board: BoardDocument,
+  scope: WorkspaceScope = getWorkspaceScope(),
+): BoardDocument {
+  if (scope.mode === 'account') {
+    return { ...board, scope: 'account', ownerId: scope.userId }
+  }
+  const rest = { ...board }
+  delete rest.ownerId
+  return { ...rest, scope: 'guest' }
 }
 
 export function normalizeBoard(board: BoardDocument): BoardDocument {
@@ -65,68 +100,135 @@ export function deduplicateBoards(boards: BoardDocument[]): BoardDocument[] {
   return result
 }
 
-export function hasLocalBoardsCache(): boolean {
+function boardBelongsToScope(board: BoardDocument, scope: WorkspaceScope): boolean {
+  if (scope.mode === 'account') {
+    if (board.scope === 'guest') return false
+    if (board.ownerId && board.ownerId !== scope.userId) return false
+    return true
+  }
+  return board.scope !== 'account' && !board.ownerId
+}
+
+function enforceGuestStorageConstraints(
+  boards: BoardDocument[],
+  scope: WorkspaceScope,
+): BoardDocument[] {
+  if (scope.mode !== 'guest') return boards
+  return boards.slice(0, GUEST_MAX_BOARDS).map((board) => ({
+    ...board,
+    objects:
+      board.objects.length > GUEST_MAX_ELEMENTS_PER_BOARD
+        ? board.objects.slice(0, GUEST_MAX_ELEMENTS_PER_BOARD)
+        : board.objects,
+  }))
+}
+
+export function hasLocalBoardsCache(scope: WorkspaceScope = getWorkspaceScope()): boolean {
   try {
-    return localStorage.getItem(STORAGE_KEY) !== null
+    return localStorage.getItem(resolveStorageKey(scope)) !== null
   } catch {
     return false
   }
 }
 
-export function loadBoards(): BoardDocument[] {
+export function loadBoards(scope: WorkspaceScope = getWorkspaceScope()): BoardDocument[] {
+  const storageKey = resolveStorageKey(scope)
   try {
-    const value = localStorage.getItem(STORAGE_KEY)
+    const value = localStorage.getItem(storageKey)
     if (!value) return []
     const parsed = JSON.parse(value)
     if (!Array.isArray(parsed)) return []
-    const boards = deduplicateBoards(parsed as BoardDocument[])
-    if (boards.length !== parsed.length) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(boards))
+    const filtered = (parsed as BoardDocument[]).filter((item) => boardBelongsToScope(item, scope))
+    const deduped = deduplicateBoards(filtered).map((item) => stampBoardScope(item, scope))
+    const constrained = enforceGuestStorageConstraints(deduped, scope)
+    if (constrained.length !== parsed.length || filtered.length !== parsed.length) {
+      localStorage.setItem(storageKey, JSON.stringify(constrained))
     }
-    return boards
+    return constrained
   } catch {
     return []
   }
 }
 
-export function saveBoards(boards: BoardDocument[]) {
-  const deduped = deduplicateBoards(boards)
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(deduped))
+export function saveBoards(
+  boards: BoardDocument[],
+  scope: WorkspaceScope = getWorkspaceScope(),
+) {
+  const storageKey = resolveStorageKey(scope)
+  const filtered = boards.filter((item) => boardBelongsToScope(item, scope))
+  const deduped = deduplicateBoards(filtered).map((item) => stampBoardScope(item, scope))
+  const constrained = enforceGuestStorageConstraints(deduped, scope)
+  localStorage.setItem(storageKey, JSON.stringify(constrained))
+}
+
+export function assertCanCreateBoard(
+  existingBoards: BoardDocument[],
+  scope: WorkspaceScope = getWorkspaceScope(),
+): void {
+  if (scope.mode === 'guest' && existingBoards.length >= GUEST_MAX_BOARDS) {
+    throw new GuestLimitError(
+      'boards',
+      GUEST_MAX_BOARDS,
+      `Guest mode supports up to ${GUEST_MAX_BOARDS} boards. Sign up or log in to create unlimited boards.`,
+    )
+  }
+}
+
+export function assertCanPersistBoardObjects(
+  board: Pick<BoardDocument, 'objects'>,
+  scope: WorkspaceScope = getWorkspaceScope(),
+): void {
+  if (scope.mode === 'guest' && board.objects.length > GUEST_MAX_ELEMENTS_PER_BOARD) {
+    throw new GuestLimitError(
+      'elements',
+      GUEST_MAX_ELEMENTS_PER_BOARD,
+      `Guest boards support up to ${GUEST_MAX_ELEMENTS_PER_BOARD} canvas elements. Sign up or log in to add more.`,
+    )
+  }
 }
 
 export function createBoard(title = 'Untitled board', seedKey?: string): BoardDocument {
   const now = new Date().toISOString()
-  return {
+  return stampBoardScope({
     id: crypto.randomUUID(),
     title,
     objects: [],
     createdAt: now,
     updatedAt: now,
     ...(seedKey ? { seedKey } : {}),
-  }
+  })
 }
 
 /** Insert or update a board without creating duplicate IDs or duplicate seedKey records. */
-export function upsertBoard(board: BoardDocument): BoardDocument[] {
-  const normalized = normalizeBoard(board)
-  const current = loadBoards()
+export function upsertBoard(
+  board: BoardDocument,
+  scope: WorkspaceScope = getWorkspaceScope(),
+): BoardDocument[] {
+  const normalized = stampBoardScope(normalizeBoard(board), scope)
+  const current = loadBoards(scope)
   const existingById = current.findIndex((item) => item.id === normalized.id)
   if (existingById >= 0) {
+    assertCanPersistBoardObjects(normalized, scope)
     const next = current.map((item, index) => (index === existingById ? normalized : item))
-    saveBoards(next)
+    saveBoards(next, scope)
     return next
   }
   if (normalized.seedKey && current.some((item) => item.seedKey === normalized.seedKey)) {
     return current
   }
+  assertCanCreateBoard(current, scope)
+  assertCanPersistBoardObjects(normalized, scope)
   const next = [normalized, ...current]
-  saveBoards(next)
+  saveBoards(next, scope)
   return next
 }
 
 /** Idempotently seed initial boards, skipping any whose ID or seedKey already exists. */
-export function seedBoardsIdempotent(seeds: BoardDocument[]): BoardDocument[] {
-  const current = loadBoards()
+export function seedBoardsIdempotent(
+  seeds: BoardDocument[],
+  scope: WorkspaceScope = getWorkspaceScope(),
+): BoardDocument[] {
+  const current = loadBoards(scope)
   const existingIds = new Set(current.map((board) => board.id))
   const existingSeedKeys = new Set(
     current.map((board) => board.seedKey).filter((key): key is string => Boolean(key)),
@@ -134,7 +236,10 @@ export function seedBoardsIdempotent(seeds: BoardDocument[]): BoardDocument[] {
   const additions: BoardDocument[] = []
 
   for (const rawSeed of seeds) {
-    const seed = normalizeBoard(rawSeed)
+    if (scope.mode === 'guest' && current.length + additions.length >= GUEST_MAX_BOARDS) {
+      break
+    }
+    const seed = stampBoardScope(normalizeBoard(rawSeed), scope)
     if (existingIds.has(seed.id)) continue
     if (seed.seedKey && existingSeedKeys.has(seed.seedKey)) continue
     existingIds.add(seed.id)
@@ -144,8 +249,32 @@ export function seedBoardsIdempotent(seeds: BoardDocument[]): BoardDocument[] {
 
   if (!additions.length) return current
   const next = [...additions, ...current]
-  saveBoards(next)
+  saveBoards(next, scope)
   return next
+}
+
+export function loadLegacyLocalBoards(): BoardDocument[] {
+  try {
+    const value = localStorage.getItem(LEGACY_STORAGE_KEY)
+    if (!value) return []
+    const parsed = JSON.parse(value)
+    if (!Array.isArray(parsed)) return []
+    return deduplicateBoards(parsed as BoardDocument[])
+  } catch {
+    return []
+  }
+}
+
+export function clearLegacyLocalBoards(): void {
+  try {
+    localStorage.removeItem(LEGACY_STORAGE_KEY)
+  } catch {
+    // Ignore storage quota / security errors cleanly
+  }
+}
+
+export function loadGuestBoardsSnapshot(): BoardDocument[] {
+  return loadBoards({ mode: 'guest' })
 }
 
 function stripCopySuffix(title: string): string {
@@ -215,13 +344,13 @@ export function duplicateBoardDocument(
     ...(object.targetId && idMap.has(object.targetId) ? { targetId: idMap.get(object.targetId) } : {}),
   }))
 
-  return {
+  return stampBoardScope({
     id: crypto.randomUUID(),
     title: getUniqueCopyTitle(source.title, existingBoards),
     objects,
     createdAt: now,
     updatedAt: now,
-  }
+  })
 }
 
 export function reconcileBoardsWithPersisted(
@@ -250,4 +379,3 @@ export function reconcileBoardsWithPersisted(
 
   return deduplicateBoards(reconciled)
 }
-

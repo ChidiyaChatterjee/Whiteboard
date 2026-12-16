@@ -1,37 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
-  ArrowRight,
   Braces,
   ChevronDown,
   Code2,
   Download,
-  Frame,
   Lock,
   Image as ImageIcon,
-  Lasso,
-  MousePointerClick,
-  Shapes,
   Maximize2,
-  Circle,
-  Diamond,
-  Eraser,
-  Hand,
-  Minus,
-  MousePointer2,
-  Pencil,
   Redo2,
-  RectangleHorizontal,
   Settings,
   Share2,
   SlidersHorizontal,
-  StickyNote,
-  TextCursorInput,
   Undo2,
   Upload,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
+import { AnimatedToolIcon } from '../../../components/ui/AnimatedToolIcon'
 import { CanvasStage } from '../components/CanvasStage'
 import { MiniMap } from '../components/MiniMap'
 import { migrateBoardDocument } from '../../editor/validation/boardDocumentSchema'
@@ -42,22 +28,22 @@ import { useSettingsStore } from '../../../stores/settingsStore'
 import { loadBoards, saveBoards } from '../../../services/boardStorage'
 import type { CanvasObject, CanvasTool } from '../../../types/canvas'
 
-const tools: { id: CanvasTool; label: string; icon: typeof MousePointer2 }[] = [
-  { id: 'select', label: 'Select', icon: MousePointer2 },
-  { id: 'hand', label: 'Hand', icon: Hand },
-  { id: 'pencil', label: 'Pencil', icon: Pencil },
-  { id: 'rectangle', label: 'Rectangle', icon: RectangleHorizontal },
-  { id: 'ellipse', label: 'Ellipse', icon: Circle },
-  { id: 'diamond', label: 'Diamond', icon: Diamond },
-  { id: 'line', label: 'Line', icon: Minus },
-  { id: 'arrow', label: 'Arrow', icon: ArrowRight },
-  { id: 'lasso', label: 'Lasso', icon: Lasso },
-  { id: 'text', label: 'Text', icon: TextCursorInput },
-  { id: 'sticky', label: 'Sticky note', icon: StickyNote },
-  { id: 'laser', label: 'Laser pointer', icon: MousePointerClick },
-  { id: 'eraser', label: 'Eraser', icon: Eraser },
-  { id: 'frame', label: 'Frame', icon: Frame },
-  { id: 'image', label: 'Image', icon: ImageIcon },
+const tools: { id: CanvasTool; label: string }[] = [
+  { id: 'select', label: 'Select' },
+  { id: 'hand', label: 'Hand' },
+  { id: 'pencil', label: 'Pencil' },
+  { id: 'rectangle', label: 'Rectangle' },
+  { id: 'ellipse', label: 'Ellipse' },
+  { id: 'diamond', label: 'Diamond' },
+  { id: 'line', label: 'Line' },
+  { id: 'arrow', label: 'Arrow' },
+  { id: 'lasso', label: 'Lasso' },
+  { id: 'text', label: 'Text' },
+  { id: 'sticky', label: 'Sticky note' },
+  { id: 'laser', label: 'Laser pointer' },
+  { id: 'eraser', label: 'Eraser' },
+  { id: 'frame', label: 'Frame' },
+  { id: 'image', label: 'Image' },
 ]
 
 const toolGroups: CanvasTool[][] = [
@@ -524,7 +510,7 @@ export function WorkspacePage() {
                   aria-label={shortcut ? `${tool.label}, ${shortcut}` : tool.label}
                   aria-pressed={activeTool === tool.id}
                 >
-                  <tool.icon size={17} strokeWidth={1.7} />
+                  <AnimatedToolIcon kind={tool.id} active={activeTool === tool.id} />
                   {shortcut && <span className="tool-shortcut" aria-hidden="true">{shortcut}</span>}
                 </button>
               )
@@ -533,7 +519,7 @@ export function WorkspacePage() {
         ))}
         <div className="tool-group tool-group-library">
           <button type="button" className={libraryOpen ? 'is-active' : ''} onClick={() => setLibraryOpen((open) => !open)} title="Shape library" aria-label="Shape library" aria-pressed={libraryOpen}>
-            <Shapes size={17} strokeWidth={1.7} />
+            <AnimatedToolIcon kind="library" active={libraryOpen} />
           </button>
         </div>
       </aside>

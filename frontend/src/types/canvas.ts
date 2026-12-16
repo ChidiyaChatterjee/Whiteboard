@@ -52,6 +52,8 @@ export interface CanvasObject {
   pressure?: number
 }
 
+export type BoardScope = 'guest' | 'account'
+
 export interface BoardDocument {
   id: string
   title: string
@@ -59,4 +61,6 @@ export interface BoardDocument {
   updatedAt: string
   createdAt: string
   seedKey?: string
+  scope?: BoardScope
+  ownerId?: string
 }

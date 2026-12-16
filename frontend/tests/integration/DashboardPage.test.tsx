@@ -4,7 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DashboardPage } from '../../src/features/dashboard/pages/DashboardPage'
-import { loadBoards, saveBoards } from '../../src/services/boardStorage'
+import * as boardApi from '../../src/features/workspace/boardApi'
+import * as authService from '../../src/services/authService'
+import { LEGACY_STORAGE_KEY, loadBoards, saveBoards } from '../../src/services/boardStorage'
 import * as persistence from '../../src/services/persistence'
 import type { BoardDocument } from '../../src/types/canvas'
 
@@ -32,8 +34,13 @@ function sampleBoard(overrides: Partial<BoardDocument> = {}): BoardDocument {
 describe('DashboardPage', () => {
   beforeEach(() => {
     localStorage.clear()
+    authService.setWorkspaceScope({ mode: 'guest' })
     mockNavigate.mockReset()
     vi.restoreAllMocks()
+    vi.spyOn(authService, 'getSessionUser').mockResolvedValue(null)
+    vi.spyOn(boardApi, 'fetchAccountBoards').mockResolvedValue([])
+    vi.spyOn(boardApi, 'upsertAccountBoard').mockImplementation(async (board) => board)
+    vi.spyOn(boardApi, 'deleteAccountBoard').mockResolvedValue()
   })
 
   afterEach(() => {
@@ -270,5 +277,119 @@ describe('DashboardPage', () => {
     expect(screen.getByText(/Browser database unavailable/i)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss storage notice' }))
     expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('shows Guest workspace quota, isolates Guest/User A/User B across logout & switch, and preserves unsynced boards', async () => {
+    // Seed 3 guest boards and an untagged legacy board
+    saveBoards(
+      [
+        sampleBoard({ id: 'g-1', title: 'Guest 1' }),
+        sampleBoard({ id: 'g-2', title: 'Guest 2' }),
+        sampleBoard({ id: 'g-3', title: 'Guest 3' }),
+      ],
+      { mode: 'guest' },
+    )
+    localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify([sampleBoard({ id: 'leg-1', title: 'Legacy Draft' })]))
+    vi.spyOn(persistence, 'loadPersistedBoards').mockResolvedValue([])
+
+    const guestView = render(
+      <MemoryRouter>
+        <DashboardPage />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText(/3 \/ 3 boards/i)).toBeTruthy()
+    })
+    expect(screen.getByText('Guest 1')).toBeTruthy()
+    expect(screen.queryByText('Legacy Draft')).toBeNull()
+
+    // Guest cannot create a 4th board and gets an upgrade prompt while preserving all 3 boards
+    fireEvent.click(screen.getByRole('button', { name: /New board/i }))
+    expect(screen.getByRole('alert').textContent).toContain('up to 3 boards')
+    expect(mockNavigate).not.toHaveBeenCalled()
+    expect(loadBoards({ mode: 'guest' })).toHaveLength(3)
+    guestView.unmount()
+
+    // User A logs in: sees only User A's boards (not guest boards) + unsynced local account edit preserved
+    const userA = { id: 'user-a', email: 'a@example.com', created_at: '2026-12-15T10:00:00+00:00' }
+    const userAUnsynced = sampleBoard({
+      id: 'a-local-1',
+      title: 'User A Unsynced',
+      scope: 'account',
+      ownerId: 'user-a',
+      updatedAt: '2026-12-16T02:00:00.000Z',
+    })
+    saveBoards([userAUnsynced], { mode: 'account', userId: 'user-a' })
+    vi.spyOn(authService, 'getSessionUser').mockResolvedValue(userA)
+    vi.spyOn(boardApi, 'fetchAccountBoards').mockResolvedValue([
+      sampleBoard({ id: 'a-srv-1', title: 'User A Server Board', scope: 'account', ownerId: 'user-a' }),
+    ])
+    vi.spyOn(authService, 'logoutUser').mockImplementation(async () => {
+      authService.setWorkspaceScope({ mode: 'guest' })
+    })
+
+    const userAView = render(
+      <MemoryRouter>
+        <DashboardPage />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('a@example.com')).toBeTruthy()
+      expect(screen.getByText('User A Server Board')).toBeTruthy()
+      expect(screen.getByText('User A Unsynced')).toBeTruthy()
+    })
+    expect(screen.queryByText('Guest 1')).toBeNull()
+    expect(boardApi.upsertAccountBoard).toHaveBeenCalledWith(expect.objectContaining({ id: 'a-local-1' }))
+
+    // User A logs out: clears User A's boards immediately and returns to guest mode showing Guest boards
+    fireEvent.click(screen.getByRole('button', { name: /Sign out/i }))
+    await waitFor(() => {
+      expect(screen.getByText('Guest 1')).toBeTruthy()
+      expect(screen.queryByText('User A Server Board')).toBeNull()
+      expect(screen.queryByText('User A Unsynced')).toBeNull()
+    })
+    userAView.unmount()
+
+    // User B logs in: sees only User B's boards (neither User A's nor Guest's)
+    vi.spyOn(authService, 'getSessionUser').mockResolvedValue({
+      id: 'user-b',
+      email: 'b@example.com',
+      created_at: '2026-12-15T10:00:00+00:00',
+    })
+    vi.spyOn(boardApi, 'fetchAccountBoards').mockResolvedValue([
+      sampleBoard({ id: 'b-srv-1', title: 'User B Board', scope: 'account', ownerId: 'user-b' }),
+    ])
+
+    const userBView = render(
+      <MemoryRouter>
+        <DashboardPage />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('User B Board')).toBeTruthy()
+    })
+    expect(screen.queryByText('User A Server Board')).toBeNull()
+    expect(screen.queryByText('Guest 1')).toBeNull()
+    userBView.unmount()
+
+    // User A logs back in: original boards (server + unsynced local) remain intact
+    vi.spyOn(authService, 'getSessionUser').mockResolvedValue(userA)
+    vi.spyOn(boardApi, 'fetchAccountBoards').mockResolvedValue([
+      sampleBoard({ id: 'a-srv-1', title: 'User A Server Board', scope: 'account', ownerId: 'user-a' }),
+    ])
+
+    render(
+      <MemoryRouter>
+        <DashboardPage />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('User A Server Board')).toBeTruthy()
+      expect(screen.getByText('User A Unsynced')).toBeTruthy()
+    })
   })
 })

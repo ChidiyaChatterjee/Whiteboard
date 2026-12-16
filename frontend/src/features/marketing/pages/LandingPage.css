@@ -70,6 +70,9 @@
 
 .obsidian-nav nav button {
   height: 30px;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
   border: 0;
   border-bottom: 1px solid transparent;
   padding: 0 2px;
@@ -79,6 +82,7 @@
   font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  cursor: pointer;
   transition: color 140ms ease, border-color 140ms ease;
 }
 
@@ -94,7 +98,14 @@
 
 .obsidian-nav-actions {
   display: flex;
+  align-items: center;
+  gap: 10px;
   justify-self: end;
+}
+
+.obsidian-nav-signin {
+  height: 36px;
+  padding: 0 14px;
 }
 
 .obsidian-btn-primary {
@@ -111,6 +122,8 @@
   font-family: var(--font-ui);
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
 }
 
@@ -136,6 +149,8 @@
   font-family: var(--font-ui);
   font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
   transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
 }
 
@@ -1292,6 +1307,8 @@
   padding: 4px 9px;
   background: #191C21;
   color: #B8C5D6;
+}
+
 .obsidian-cap-meta-line {
   margin-top: 2px;
   color: #858993;
@@ -1364,6 +1381,7 @@
   background: #121418;
   color: #F0F0EC;
   text-align: left;
+  cursor: pointer;
   transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
 }
 
@@ -1557,6 +1575,18 @@
 }
 
 @media (max-width: 640px) {
+  .obsidian-nav {
+    gap: 8px;
+    padding: 0 14px;
+  }
+  .obsidian-nav-actions {
+    gap: 6px;
+  }
+  .obsidian-nav-signin,
+  .obsidian-nav-actions .obsidian-btn-primary {
+    padding: 0 10px !important;
+    font-size: 12px;
+  }
   .obsidian-hero-node {
     width: 96px;
     min-height: 54px;
@@ -1623,5 +1653,4 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
-}
 }

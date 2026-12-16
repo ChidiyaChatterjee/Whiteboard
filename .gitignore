@@ -22,4 +22,17 @@ Thumbs.db
 # Python
 __pycache__/
 *.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
 
+# Test coverage & local databases
+coverage/
+*.db
+*.sqlite
+*.sqlite3
+
+# Local security notes
+security.md
+docs/SECURITY.md

@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Maximize2, X } from 'lucide-react'
-import { createBoard, getUniqueTemplateTitle, loadBoards, upsertBoard } from '../../../services/boardStorage'
+import { getSessionUser, getWorkspaceScope } from '../../../services/authService'
+import {
+  GuestLimitError,
+  assertCanCreateBoard,
+  createBoard,
+  getUniqueTemplateTitle,
+  loadBoards,
+  stampBoardScope,
+  upsertBoard,
+} from '../../../services/boardStorage'
 import { savePersistedBoard } from '../../../services/persistence'
+import { upsertAccountBoard } from '../../workspace/boardApi'
 import type { BoardDocument, CanvasObject, CanvasObjectType } from '../../../types/canvas'
 
 type TemplateCategory = 'Systems' | 'Flows' | 'Planning'
@@ -216,11 +226,16 @@ export function TemplatesPage() {
   const navigate = useNavigate()
   const [filter, setFilter] = useState<TemplateFilter>('ALL')
   const [previewTemplate, setPreviewTemplate] = useState<(typeof templates)[number] | null>(null)
+  const [guestLimitPrompt, setGuestLimitPrompt] = useState<string | null>(null)
   const creatingRef = useRef(false)
   const visibleTemplates = useMemo(
     () => filter === 'ALL' ? templates : templates.filter((template) => template.category === filter),
     [filter],
   )
+
+  useEffect(() => {
+    void getSessionUser().catch(() => null)
+  }, [])
 
   useEffect(() => {
     if (!previewTemplate) return
@@ -238,14 +253,31 @@ export function TemplatesPage() {
       creatingRef.current = false
     }, 250)
 
-    const existing = loadBoards()
-    const title = getUniqueTemplateTitle(template.title, existing)
-    const board: BoardDocument = {
-      ...createBoard(title),
-      objects: createTemplateElements(template.kind),
+    const scope = getWorkspaceScope()
+    const existing = loadBoards(scope)
+    try {
+      assertCanCreateBoard(existing, scope)
+    } catch (error) {
+      if (error instanceof GuestLimitError) {
+        setGuestLimitPrompt(error.message)
+        return
+      }
+      throw error
     }
-    upsertBoard(board)
-    void savePersistedBoard(board).catch(() => {})
+
+    const title = getUniqueTemplateTitle(template.title, existing)
+    const board: BoardDocument = stampBoardScope(
+      {
+        ...createBoard(title),
+        objects: createTemplateElements(template.kind),
+      },
+      scope,
+    )
+    upsertBoard(board, scope)
+    void savePersistedBoard(board, scope).catch(() => {})
+    if (scope.mode === 'account') {
+      void upsertAccountBoard(board).catch(() => {})
+    }
     navigate(`/board/${board.id}`)
   }
 
@@ -285,6 +317,30 @@ export function TemplatesPage() {
             {visibleTemplates.length.toString().padStart(2, '0')} / {templates.length.toString().padStart(2, '0')}
           </span>
         </div>
+        {guestLimitPrompt && (
+          <div className="guest-limit-prompt" role="alert">
+            <div className="guest-limit-copy">
+              <strong>Guest workspace limit reached</strong>
+              <p>{guestLimitPrompt}</p>
+            </div>
+            <div className="guest-limit-actions">
+              <button className="command-primary" type="button" onClick={() => navigate('/signup')}>
+                Sign up
+              </button>
+              <button className="template-close" type="button" onClick={() => navigate('/login')}>
+                Sign in
+              </button>
+              <button
+                type="button"
+                className="guest-limit-close"
+                aria-label="Dismiss limit notice"
+                onClick={() => setGuestLimitPrompt(null)}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
         <div className="template-list">
           {visibleTemplates.map((template) => (
             <article

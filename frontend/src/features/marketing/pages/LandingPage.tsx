@@ -1432,6 +1432,13 @@ export function LandingPage() {
 
         <div className="obsidian-nav-actions">
           <button
+            className="obsidian-btn-secondary obsidian-nav-signin"
+            type="button"
+            onClick={() => navigateWithTransition('/login')}
+          >
+            Sign in
+          </button>
+          <button
             className="obsidian-btn-primary"
             style={{ height: '36px', padding: '0 14px' }}
             type="button"
