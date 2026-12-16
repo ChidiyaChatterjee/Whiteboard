@@ -36,6 +36,48 @@ function pointInPolygon(point: { x: number; y: number }, polygon: Array<{ x: num
   return inside
 }
 
+function getCombinedSelectionBounds(objects: CanvasObject[], selectedIds: string[]) {
+  if (selectedIds.length < 2) return null
+  const selected = objects.filter((object) => selectedIds.includes(object.id))
+  if (selected.length < 2) return null
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const object of selected) {
+    const bounds = getObjectBounds(object)
+    minX = Math.min(minX, bounds.x)
+    minY = Math.min(minY, bounds.y)
+    maxX = Math.max(maxX, bounds.x + bounds.width)
+    maxY = Math.max(maxY, bounds.y + bounds.height)
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+}
+
+function rectIntersectsRect(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+) {
+  return (
+    a.x <= b.x + b.width &&
+    a.x + a.width >= b.x &&
+    a.y <= b.y + b.height &&
+    a.y + a.height >= b.y
+  )
+}
+
+function expandSelectionWithGroups(objects: CanvasObject[], baseIds: string[]) {
+  const baseSet = new Set(baseIds)
+  const groupIds = new Set(
+    objects
+      .filter((object) => !object.locked && baseSet.has(object.id) && object.groupId)
+      .map((object) => object.groupId!),
+  )
+  return objects
+    .filter((object) => !object.locked && (baseSet.has(object.id) || (object.groupId ? groupIds.has(object.groupId) : false)))
+    .map((object) => object.id)
+}
+
 interface DragState {
   startWorld: { x: number; y: number }
   changed?: boolean
@@ -57,6 +99,12 @@ interface TextEditorState {
   zoom: number
   value: string
   objectId?: string
+  fill?: string
+  textColor?: string
+  fontSize?: number
+  textAlign?: CanvasObject['textAlign']
+  fontWeight?: CanvasObject['fontWeight']
+  fontStyle?: CanvasObject['fontStyle']
 }
 
 function isTextEditableType(type: CanvasObject['type']): type is TextEditorState['type'] {
@@ -170,6 +218,12 @@ export function CanvasStage() {
   const dragRef = useRef<DragState | null>(null)
   const eraseGestureRef = useRef<{ initialObjects: CanvasObject[]; changed: boolean } | null>(null)
   const lassoRef = useRef<Array<{ x: number; y: number }> | null>(null)
+  const marqueeRef = useRef<{
+    start: { x: number; y: number }
+    current: { x: number; y: number }
+    baseIds: string[]
+    shiftKey: boolean
+  } | null>(null)
   const laserRef = useRef<{ points: Array<{ x: number; y: number }>; startedAt: number } | null>(null)
   const laserTimeoutRef = useRef<number | null>(null)
   const draftRef = useRef<{ start: { x: number; y: number }; current: { x: number; y: number }; points: number[] } | null>(null)
@@ -227,6 +281,12 @@ export function CanvasStage() {
       zoom,
       value: object.text ?? '',
       objectId: object.id,
+      fill: object.fill,
+      textColor: object.textColor,
+      fontSize: object.fontSize,
+      textAlign: object.textAlign,
+      fontWeight: object.fontWeight,
+      fontStyle: object.fontStyle,
     })
   }, [updateTextEditor])
 
@@ -304,6 +364,22 @@ export function CanvasStage() {
       if (event.code === 'Space' && !isEditingDom && !textEditorRef.current) {
         event.preventDefault()
         spaceRef.current = true
+        return
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'g' && !isEditingDom && !textEditorRef.current) {
+        event.preventDefault()
+        if (event.shiftKey) {
+          useCanvasStore.getState().ungroupSelected()
+        } else {
+          useCanvasStore.getState().groupSelected()
+        }
+        return
+      }
+      if (event.key === 'Escape' && !isEditingDom && !textEditorRef.current) {
+        const state = useCanvasStore.getState()
+        if (state.selectedIds.length > 0) {
+          state.clearSelection()
+        }
         return
       }
       if (
@@ -420,7 +496,9 @@ export function CanvasStage() {
         context.lineJoin = 'round'
 
         if (object.type === 'rectangle' || object.type === 'sticky' || object.type === 'frame') {
-          if (object.type === 'sticky') context.fillStyle = '#E9C86A'
+          if (object.type === 'sticky') {
+            context.fillStyle = object.fill && object.fill !== 'transparent' ? object.fill : '#E9C86A'
+          }
           if (object.type === 'frame') {
             context.setLineDash([10 / camera.zoom, 6 / camera.zoom])
             context.strokeRect(0, 0, object.width, object.height)
@@ -483,8 +561,17 @@ export function CanvasStage() {
 
         if (object.text && textEditorRef.current?.objectId !== object.id) {
           context.save()
-          context.fillStyle = '#20211F'
-          context.font = object.type === 'sticky' ? '16px Caveat' : '14px Instrument Sans'
+          context.fillStyle = object.textColor || '#20211F'
+          const defaultFontSize = object.type === 'sticky' ? 16 : 14
+          const fontSize = object.fontSize ?? defaultFontSize
+          const fontStyle = object.fontStyle === 'italic' ? 'italic ' : ''
+          const fontWeight = object.fontWeight === 'bold' ? 'bold ' : ''
+          const fontFamily = object.type === 'sticky' ? 'Caveat' : 'Instrument Sans'
+          context.font = `${fontStyle}${fontWeight}${fontSize}px ${fontFamily}`
+          const lineHeight =
+            object.fontSize && object.fontSize !== defaultFontSize
+              ? Math.max(14, Math.round(object.fontSize * 1.18))
+              : 18
           const centeredShape = object.type === 'rectangle' ||
             object.type === 'ellipse' ||
             object.type === 'diamond'
@@ -520,15 +607,21 @@ export function CanvasStage() {
               )
             }
             context.clip()
-            context.textAlign = 'center'
+            const align = object.textAlign ?? 'center'
+            context.textAlign = align
             context.textBaseline = 'middle'
-            const lineHeight = 18
+            const textX =
+              align === 'left'
+                ? horizontalPadding
+                : align === 'right'
+                  ? object.width - horizontalPadding
+                  : object.width / 2
             const firstLineY = Math.max(
               verticalPadding + lineHeight / 2,
               (object.height - lines.length * lineHeight) / 2 + lineHeight / 2,
             )
             lines.forEach((line, index) => {
-              context.fillText(line, object.width / 2, firstLineY + index * lineHeight)
+              context.fillText(line, textX, firstLineY + index * lineHeight)
             })
           } else {
             const padding = object.type === 'sticky' ? 18 : 10
@@ -544,10 +637,17 @@ export function CanvasStage() {
               )
               context.clip()
             }
-            context.textAlign = 'left'
+            const align = object.textAlign ?? 'left'
+            context.textAlign = align
             context.textBaseline = 'top'
+            const textX =
+              align === 'center'
+                ? object.width / 2
+                : align === 'right'
+                  ? object.width - padding
+                  : padding
             lines.forEach((line, index) => {
-              context.fillText(line, padding, padding + index * 18)
+              context.fillText(line, textX, padding + index * lineHeight)
             })
           }
           context.restore()
@@ -557,21 +657,68 @@ export function CanvasStage() {
           const bounds = getSelectionBounds(object)
           context.setLineDash([])
           context.strokeStyle = '#526B91'
-          context.lineWidth = 1.5 / camera.zoom
+          context.lineWidth = (selectedIds.length > 1 ? 1 : 1.5) / camera.zoom
           context.strokeRect(bounds.x - 4, bounds.y - 4, bounds.width + 8, bounds.height + 8)
-          const handles = [
-            [bounds.x - 4, bounds.y - 4], [bounds.x + bounds.width + 4, bounds.y - 4],
-            [bounds.x - 4, bounds.y + bounds.height + 4], [bounds.x + bounds.width + 4, bounds.y + bounds.height + 4],
-          ]
-          handles.forEach(([x, y]) => {
-            context.fillStyle = '#FFFFFF'
-            context.strokeStyle = '#526B91'
-            context.fillRect(x - 4 / camera.zoom, y - 4 / camera.zoom, 8 / camera.zoom, 8 / camera.zoom)
-            context.strokeRect(x - 4 / camera.zoom, y - 4 / camera.zoom, 8 / camera.zoom, 8 / camera.zoom)
-          })
+          if (selectedIds.length === 1) {
+            const handles = [
+              [bounds.x - 4, bounds.y - 4], [bounds.x + bounds.width + 4, bounds.y - 4],
+              [bounds.x - 4, bounds.y + bounds.height + 4], [bounds.x + bounds.width + 4, bounds.y + bounds.height + 4],
+            ]
+            handles.forEach(([x, y]) => {
+              context.fillStyle = '#FFFFFF'
+              context.strokeStyle = '#526B91'
+              context.fillRect(x - 4 / camera.zoom, y - 4 / camera.zoom, 8 / camera.zoom, 8 / camera.zoom)
+              context.strokeRect(x - 4 / camera.zoom, y - 4 / camera.zoom, 8 / camera.zoom, 8 / camera.zoom)
+            })
+          }
         }
         context.restore()
       })
+
+      const groupBounds = getCombinedSelectionBounds(objects, selectedIds)
+      if (groupBounds) {
+        const pad = 8 / camera.zoom
+        context.save()
+        context.strokeStyle = '#526B91'
+        context.lineWidth = 1.5 / camera.zoom
+        context.setLineDash([6 / camera.zoom, 4 / camera.zoom])
+        context.strokeRect(
+          groupBounds.x - pad,
+          groupBounds.y - pad,
+          groupBounds.width + pad * 2,
+          groupBounds.height + pad * 2,
+        )
+        context.setLineDash([])
+        const corners = [
+          [groupBounds.x - pad, groupBounds.y - pad],
+          [groupBounds.x + groupBounds.width + pad, groupBounds.y - pad],
+          [groupBounds.x - pad, groupBounds.y + groupBounds.height + pad],
+          [groupBounds.x + groupBounds.width + pad, groupBounds.y + groupBounds.height + pad],
+        ]
+        corners.forEach(([cx, cy]) => {
+          context.fillStyle = '#C5FF70'
+          context.strokeStyle = '#526B91'
+          context.fillRect(cx - 4 / camera.zoom, cy - 4 / camera.zoom, 8 / camera.zoom, 8 / camera.zoom)
+          context.strokeRect(cx - 4 / camera.zoom, cy - 4 / camera.zoom, 8 / camera.zoom, 8 / camera.zoom)
+        })
+        context.restore()
+      }
+
+      if (marqueeRef.current) {
+        const { start, current } = marqueeRef.current
+        const rx = Math.min(start.x, current.x)
+        const ry = Math.min(start.y, current.y)
+        const rw = Math.abs(current.x - start.x)
+        const rh = Math.abs(current.y - start.y)
+        context.save()
+        context.fillStyle = 'rgba(82, 107, 145, 0.12)'
+        context.fillRect(rx, ry, rw, rh)
+        context.strokeStyle = '#526B91'
+        context.lineWidth = 1.5 / camera.zoom
+        context.setLineDash([6 / camera.zoom, 4 / camera.zoom])
+        context.strokeRect(rx, ry, rw, rh)
+        context.restore()
+      }
 
       if (lassoRef.current?.length) {
         context.save()
@@ -707,7 +854,7 @@ export function CanvasStage() {
     if (activeTool === 'select') {
       if (selectedIds.length === 1) {
         const selected = objects.find((object) => object.id === selectedIds[0])
-        if (selected) {
+        if (selected && !selected.locked) {
           const handleSize = 12 / cameraRef.current.zoom
           const handle = getSelectionHandles(selected).find((item) =>
             Math.abs(world.x - item.x) <= handleSize &&
@@ -727,16 +874,60 @@ export function CanvasStage() {
       }
       const hit = [...objects].reverse().find((object) => hitTestObject(object, world.x, world.y))
       if (hit) {
-        const nextIds = event.shiftKey
-          ? selectedIds.includes(hit.id) ? selectedIds.filter((id) => id !== hit.id) : [...selectedIds, hit.id]
-          : [hit.id]
+        const hitIds = expandSelectionWithGroups(objects, [hit.id])
+        let nextIds: string[]
+        if (event.shiftKey) {
+          const hitIdSet = new Set(hitIds)
+          nextIds = selectedIds.includes(hit.id)
+            ? selectedIds.filter((id) => !hitIdSet.has(id))
+            : Array.from(new Set([...selectedIds, ...hitIds]))
+        } else if (selectedIds.includes(hit.id) && selectedIds.length > 1) {
+          nextIds = selectedIds
+        } else {
+          nextIds = hitIds
+        }
         setSelectedIds(nextIds)
-        const startObjects = objects.filter((object) =>
-          (event.shiftKey && nextIds.includes(object.id)) || (!event.shiftKey && object.id === hit.id),
-        )
-        dragRef.current = { startWorld: world, initialObjects: objects, startObject: hit, startObjects }
+        const nextSet = new Set(nextIds)
+        const startObjects = objects.filter((object) => !object.locked && nextSet.has(object.id))
+        if (startObjects.length > 0 && nextSet.has(hit.id)) {
+          dragRef.current = { startWorld: world, initialObjects: objects, startObject: hit, startObjects }
+        } else {
+          dragRef.current = { startWorld: world }
+        }
       } else {
-        setSelectedIds([])
+        const groupBounds = getCombinedSelectionBounds(objects, selectedIds)
+        const pad = 8 / cameraRef.current.zoom
+        const insideGroupBounds =
+          !event.shiftKey &&
+          groupBounds !== null &&
+          world.x >= groupBounds.x - pad &&
+          world.x <= groupBounds.x + groupBounds.width + pad &&
+          world.y >= groupBounds.y - pad &&
+          world.y <= groupBounds.y + groupBounds.height + pad
+
+        if (insideGroupBounds) {
+          const selectedSet = new Set(selectedIds)
+          const startObjects = objects.filter((object) => !object.locked && selectedSet.has(object.id))
+          if (startObjects.length > 0) {
+            dragRef.current = {
+              startWorld: world,
+              initialObjects: objects,
+              startObject: startObjects[0],
+              startObjects,
+            }
+            return
+          }
+        }
+
+        if (!event.shiftKey) {
+          setSelectedIds([])
+        }
+        marqueeRef.current = {
+          start: world,
+          current: world,
+          baseIds: event.shiftKey ? selectedIds : [],
+          shiftKey: event.shiftKey,
+        }
         dragRef.current = { startWorld: world }
       }
       return
@@ -800,6 +991,10 @@ export function CanvasStage() {
         x: pan.camera.x + event.clientX - pan.x,
         y: pan.camera.y + event.clientY - pan.y,
       }
+      return
+    }
+    if (marqueeRef.current && activeTool === 'select') {
+      marqueeRef.current.current = world
       return
     }
     if (dragRef.current?.startObject && activeTool === 'select') {
@@ -888,6 +1083,30 @@ export function CanvasStage() {
       }, 1200)
       return
     }
+    if (marqueeRef.current && activeTool === 'select') {
+      const marquee = marqueeRef.current
+      marqueeRef.current = null
+      dragRef.current = null
+      const rect = {
+        x: Math.min(marquee.start.x, marquee.current.x),
+        y: Math.min(marquee.start.y, marquee.current.y),
+        width: Math.abs(marquee.current.x - marquee.start.x),
+        height: Math.abs(marquee.current.y - marquee.start.y),
+      }
+      const minDrag = 4 / cameraRef.current.zoom
+      if (rect.width >= minDrag || rect.height >= minDrag) {
+        const currentObjects = useCanvasStore.getState().objects
+        const enclosedIds = currentObjects
+          .filter((object) => !object.locked && rectIntersectsRect(getObjectBounds(object), rect))
+          .map((object) => object.id)
+        const expanded = expandSelectionWithGroups(currentObjects, enclosedIds)
+        const nextIds = marquee.shiftKey
+          ? Array.from(new Set([...marquee.baseIds, ...expanded]))
+          : expanded
+        setSelectedIds(nextIds)
+      }
+      return
+    }
     if (dragRef.current?.startObject && dragRef.current.changed && activeTool === 'select') {
       commitObjects(useCanvasStore.getState().objects, dragRef.current.initialObjects)
     }
@@ -942,6 +1161,7 @@ export function CanvasStage() {
     }
     eraseGestureRef.current = null
     lassoRef.current = null
+    marqueeRef.current = null
     laserRef.current = null
     if (laserTimeoutRef.current !== null) {
       window.clearTimeout(laserTimeoutRef.current)
@@ -1010,7 +1230,14 @@ export function CanvasStage() {
             top: textEditor.screenY,
             width: Math.max(textEditor.width, 120) * textEditor.zoom,
             height: Math.max(textEditor.height, 48) * textEditor.zoom,
-            fontSize: (textEditor.type === 'sticky' ? 16 : 14) * textEditor.zoom,
+            fontSize: (textEditor.fontSize ?? (textEditor.type === 'sticky' ? 16 : 14)) * textEditor.zoom,
+            ...(textEditor.type === 'sticky' && textEditor.fill && textEditor.fill !== 'transparent'
+              ? { backgroundColor: textEditor.fill }
+              : {}),
+            ...(textEditor.textColor ? { color: textEditor.textColor } : {}),
+            ...(textEditor.textAlign ? { textAlign: textEditor.textAlign } : {}),
+            ...(textEditor.fontWeight ? { fontWeight: textEditor.fontWeight } : {}),
+            ...(textEditor.fontStyle ? { fontStyle: textEditor.fontStyle } : {}),
           }}
           onChange={(event) => {
             const current = textEditorRef.current

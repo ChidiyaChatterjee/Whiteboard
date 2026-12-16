@@ -87,7 +87,7 @@ export function VerifyEmailPage() {
       const response = await resendVerificationEmail(trimmed)
       setResendStatus(
         response.message?.trim() ||
-          'If an unverified account exists for that email address, a verification link has been sent.',
+          'If an eligible account exists for that email address, you may receive a verification link shortly.',
       )
     } catch (error) {
       setResendError(error instanceof Error ? error.message : 'Unable to resend verification email.')

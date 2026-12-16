@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useState, type CSSProperties, type RefObject } from 'react'
+import { memo, useEffect, useId, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { computeEdgeSegment, type DiagramEdge } from './diagramGeometry'
 
 interface MeasuredEdge {
@@ -44,6 +44,8 @@ export const DiagramConnectorLayer = memo(function DiagramConnectorLayer({
     lines: MeasuredEdge[]
   }>({ width: 0, height: 0, lines: [] })
 
+  const scheduleMeasureRef = useRef<() => void>(() => {})
+
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -81,10 +83,29 @@ export const DiagramConnectorLayer = memo(function DiagramConnectorLayer({
         })
       }
 
-      setMeasurement({
-        width: containerRect.width,
-        height: containerRect.height,
-        lines,
+      setMeasurement((prev) => {
+        if (
+          prev.width === containerRect.width &&
+          prev.height === containerRect.height &&
+          prev.lines.length === lines.length &&
+          prev.lines.every((item, idx) => {
+            const nextItem = lines[idx]
+            return (
+              item.id === nextItem.id &&
+              item.x1 === nextItem.x1 &&
+              item.y1 === nextItem.y1 &&
+              item.x2 === nextItem.x2 &&
+              item.y2 === nextItem.y2
+            )
+          })
+        ) {
+          return prev
+        }
+        return {
+          width: containerRect.width,
+          height: containerRect.height,
+          lines,
+        }
       })
     }
 
@@ -92,6 +113,7 @@ export const DiagramConnectorLayer = memo(function DiagramConnectorLayer({
       window.cancelAnimationFrame(frameId)
       frameId = window.requestAnimationFrame(measure)
     }
+    scheduleMeasureRef.current = scheduleMeasure
 
     scheduleMeasure()
 
@@ -108,11 +130,16 @@ export const DiagramConnectorLayer = memo(function DiagramConnectorLayer({
     document.fonts?.ready?.then(scheduleMeasure).catch(() => {})
 
     return () => {
+      scheduleMeasureRef.current = () => {}
       window.cancelAnimationFrame(frameId)
       observer?.disconnect()
       window.removeEventListener('resize', scheduleMeasure)
     }
-  }, [containerRef, edges, replayKey, layoutVersion])
+  }, [containerRef, edges])
+
+  useEffect(() => {
+    scheduleMeasureRef.current()
+  }, [replayKey, layoutVersion])
 
   return (
     <svg

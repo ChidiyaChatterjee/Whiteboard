@@ -44,7 +44,13 @@ export interface CanvasObject {
   points?: number[]
   pointsFormat?: FreehandPointFormat
   locked?: boolean
+  groupId?: string
   opacity?: number
+  textColor?: string
+  fontSize?: number
+  textAlign?: 'left' | 'center' | 'right'
+  fontWeight?: 'normal' | 'bold'
+  fontStyle?: 'normal' | 'italic'
   sourceId?: string
   targetId?: string
   label?: string

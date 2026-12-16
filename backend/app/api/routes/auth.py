@@ -41,7 +41,7 @@ logger = logging.getLogger("uvicorn.error")
 # Dummy scrypt digest verified when an account is missing to keep failure timing uniform.
 DUMMY_SCRYPT_HASH = hash_password("dummy-timing-guard-password")
 GENERIC_RESEND_MESSAGE = (
-    "If an unverified account exists for that email address, a verification link has been sent."
+    "If an eligible account exists for that email address, you may receive a verification link shortly."
 )
 
 

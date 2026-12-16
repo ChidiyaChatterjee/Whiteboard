@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 from pydantic import BaseModel, Field, field_validator
 
+from app.core.security import validate_password_strength
+
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
@@ -13,14 +15,24 @@ def _validate_email(value: str) -> str:
     return cleaned
 
 
+def validate_registration_password(value: str) -> str:
+    """Shared password strength validation for registration and future password changes."""
+    return validate_password_strength(value)
+
+
 class RegisterRequest(BaseModel):
     email: str = Field(min_length=3, max_length=254)
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=1)
 
     @field_validator("email")
     @classmethod
     def check_email(cls, value: str) -> str:
         return _validate_email(value)
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, value: str) -> str:
+        return validate_registration_password(value)
 
 
 class LoginRequest(BaseModel):

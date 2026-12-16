@@ -1,10 +1,19 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { Check, Eye, EyeOff } from 'lucide-react'
 import { AuthApiError, loginUser } from '../../../services/authService'
 import {
   registerWithVerification,
   resendVerificationEmail,
 } from '../services/verificationApi'
+import {
+  evaluatePasswordStrength,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+} from '../utils/passwordStrength'
+
+const GENERIC_RESEND_FALLBACK =
+  'If an eligible account exists for that email address, you may receive a verification link shortly.'
 
 export function AuthPage() {
   const navigate = useNavigate()
@@ -12,6 +21,9 @@ export function AuthPage() {
   const signup = location.pathname === '/signup'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null)
@@ -20,20 +32,37 @@ export function AuthPage() {
   const [resendMessage, setResendMessage] = useState<string | null>(null)
   const [resendError, setResendError] = useState<string | null>(null)
 
-  const GENERIC_RESEND_FALLBACK =
-    'If an unverified account exists for that email address, a verification link has been sent.'
+  const passwordEvaluation = evaluatePasswordStrength(password)
+  const hasConfirmValue = confirmPassword.length > 0
+  const passwordsMatch = password === confirmPassword
+  const hasAllCharacterTypes =
+    passwordEvaluation.checks.hasUpper &&
+    passwordEvaluation.checks.hasLower &&
+    passwordEvaluation.checks.hasNumber &&
+    passwordEvaluation.checks.hasSymbol
+  const canSubmitSignup =
+    !submitting &&
+    passwordEvaluation.isValid &&
+    hasConfirmValue &&
+    passwordsMatch
 
   const handleResend = async (targetEmail: string) => {
     if (resending) return
     const normalizedTarget = targetEmail.trim().toLowerCase()
     setResending(true)
+    // Clear prior login error so verification error and resend feedback never appear together.
+    setFormError(null)
     setResendMessage(null)
     setResendError(null)
     try {
       const response = await resendVerificationEmail(normalizedTarget)
       setResendMessage(response.message?.trim() || GENERIC_RESEND_FALLBACK)
     } catch (error) {
-      setResendError(error instanceof Error ? error.message : 'Unable to resend verification email.')
+      setResendError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to resend verification email right now. Please try again later.',
+      )
     } finally {
       setResending(false)
     }
@@ -48,7 +77,20 @@ export function AuthPage() {
       setFormError('Enter a valid email address.')
       return
     }
-    if (password.length < 8) {
+
+    if (signup) {
+      if (!passwordEvaluation.isValid) {
+        setFormError(
+          passwordEvaluation.error ??
+            `Password must be at least ${PASSWORD_MIN_LENGTH} characters long.`,
+        )
+        return
+      }
+      if (!passwordsMatch) {
+        setFormError('Passwords do not match.')
+        return
+      }
+    } else if (password.length < 8) {
       setFormError('Password must be at least 8 characters.')
       return
     }
@@ -65,6 +107,9 @@ export function AuthPage() {
         if (result.verification_required) {
           setPendingVerificationEmail(result.user.email)
           setPassword('')
+          setConfirmPassword('')
+          setShowPassword(false)
+          setShowConfirmPassword(false)
           return
         }
         navigate('/dashboard')
@@ -80,6 +125,13 @@ export function AuthPage() {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  const clearAuthMessages = () => {
+    if (formError) setFormError(null)
+    if (unverifiedLoginEmail) setUnverifiedLoginEmail(null)
+    if (resendMessage) setResendMessage(null)
+    if (resendError) setResendError(null)
   }
 
   return (
@@ -200,34 +252,155 @@ export function AuthPage() {
                   disabled={submitting}
                   onChange={(event) => {
                     setEmail(event.target.value)
-                    if (formError) setFormError(null)
-                    if (unverifiedLoginEmail) setUnverifiedLoginEmail(null)
-                    if (resendMessage) setResendMessage(null)
-                    if (resendError) setResendError(null)
+                    clearAuthMessages()
                   }}
                   aria-invalid={Boolean(formError && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))}
                   aria-describedby={formError ? 'auth-form-error' : undefined}
                   required
                 />
               </label>
-              <label>
-                Password
-                <input
-                  type="password"
-                  autoComplete={signup ? 'new-password' : 'current-password'}
-                  value={password}
-                  disabled={submitting}
-                  onChange={(event) => {
-                    setPassword(event.target.value)
-                    if (formError) setFormError(null)
-                  }}
-                  aria-invalid={Boolean(formError && password.length < 8)}
-                  aria-describedby={formError ? 'auth-form-error' : undefined}
-                  required
-                  minLength={8}
-                />
-              </label>
-              <button className="command-primary" type="submit" disabled={submitting}>
+
+              <div className="auth-field-group">
+                <label htmlFor="auth-password">Password</label>
+                <div className="auth-password-field">
+                  <input
+                    id="auth-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={signup ? 'new-password' : 'current-password'}
+                    value={password}
+                    disabled={submitting}
+                    onChange={(event) => {
+                      setPassword(event.target.value)
+                      if (formError) setFormError(null)
+                    }}
+                    aria-invalid={Boolean(
+                      (signup && password.length > 0 && !passwordEvaluation.isValid) ||
+                        (!signup && formError && password.length < 8),
+                    )}
+                    aria-describedby={
+                      signup
+                        ? 'auth-password-requirements'
+                        : formError
+                          ? 'auth-form-error'
+                          : undefined
+                    }
+                    required
+                    minLength={signup ? PASSWORD_MIN_LENGTH : 8}
+                    maxLength={PASSWORD_MAX_LENGTH}
+                  />
+                  <button
+                    type="button"
+                    className="auth-visibility-btn"
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    disabled={submitting}
+                  >
+                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+              </div>
+
+              {signup && (
+                <>
+                  <div className="auth-strength" aria-live="polite">
+                    <div className="auth-strength-head">
+                      <span>Password strength</span>
+                      <strong className={`is-${passwordEvaluation.label.toLowerCase()}`}>
+                        {passwordEvaluation.label}
+                      </strong>
+                    </div>
+                    <div
+                      className="auth-strength-meter"
+                      role="progressbar"
+                      aria-label="Password strength"
+                      aria-valuemin={0}
+                      aria-valuemax={4}
+                      aria-valuenow={password.length === 0 ? 0 : passwordEvaluation.score}
+                      aria-valuetext={passwordEvaluation.label}
+                    >
+                      {[1, 2, 3, 4].map((segment) => (
+                        <span
+                          key={segment}
+                          className={`auth-strength-bar${
+                            password.length > 0 && passwordEvaluation.score >= segment
+                              ? ` is-filled is-${passwordEvaluation.label.toLowerCase()}`
+                              : ''
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    {passwordEvaluation.error && (
+                      <p className="auth-field-error" role="alert">
+                        {passwordEvaluation.error}
+                      </p>
+                    )}
+                    <ul className="auth-requirements" id="auth-password-requirements">
+                      <li className={passwordEvaluation.checks.minLength && passwordEvaluation.checks.withinMax ? 'is-met' : ''}>
+                        <Check size={12} aria-hidden="true" />
+                        <span>{PASSWORD_MIN_LENGTH}–{PASSWORD_MAX_LENGTH} characters</span>
+                      </li>
+                      <li className={passwordEvaluation.checks.notCommon ? 'is-met' : ''}>
+                        <Check size={12} aria-hidden="true" />
+                        <span>Avoid common or predictable passwords</span>
+                      </li>
+                      <li className={hasAllCharacterTypes ? 'is-met' : ''}>
+                        <Check size={12} aria-hidden="true" />
+                        <span>Encourage uppercase, lowercase, numbers &amp; symbols</span>
+                      </li>
+                    </ul>
+                  </div>
+
+                  <div className="auth-field-group">
+                    <label htmlFor="auth-confirm-password">Confirm password</label>
+                    <div className="auth-password-field">
+                      <input
+                        id="auth-confirm-password"
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        disabled={submitting}
+                        onChange={(event) => {
+                          setConfirmPassword(event.target.value)
+                          if (formError) setFormError(null)
+                        }}
+                        aria-invalid={Boolean(hasConfirmValue && !passwordsMatch)}
+                        aria-describedby="auth-confirm-hint"
+                        required
+                      />
+                      <button
+                        type="button"
+                        className="auth-visibility-btn"
+                        onClick={() => setShowConfirmPassword((visible) => !visible)}
+                        aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                        aria-pressed={showConfirmPassword}
+                        disabled={submitting}
+                      >
+                        {showConfirmPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+                  </div>
+                  <p
+                    id="auth-confirm-hint"
+                    className={`auth-match-hint${
+                      hasConfirmValue ? (passwordsMatch ? ' is-match' : ' is-mismatch') : ''
+                    }`}
+                    aria-live="polite"
+                  >
+                    {hasConfirmValue
+                      ? passwordsMatch
+                        ? 'Passwords match.'
+                        : 'Passwords do not match.'
+                      : 'Re-enter your password to confirm.'}
+                  </p>
+                </>
+              )}
+
+              <button
+                className="command-primary"
+                type="submit"
+                disabled={signup ? !canSubmitSignup : submitting}
+              >
                 {submitting
                   ? (signup ? 'Creating account...' : 'Signing in...')
                   : (signup ? 'Create account' : 'Continue')}
@@ -241,6 +414,9 @@ export function AuthPage() {
                   setUnverifiedLoginEmail(null)
                   setResendMessage(null)
                   setResendError(null)
+                  setConfirmPassword('')
+                  setShowPassword(false)
+                  setShowConfirmPassword(false)
                   navigate(signup ? '/login' : '/signup')
                 }}
               >

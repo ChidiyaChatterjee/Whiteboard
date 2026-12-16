@@ -283,7 +283,21 @@ const ScrollStorySection = memo(function ScrollStorySection({
   prefersReducedMotion: boolean
 }) {
   const scrollStoryRef = useRef<HTMLDivElement>(null)
+  const scrollStoryHeightRef = useRef(0)
   const [activeExplainStage, setActiveExplainStage] = useState(prefersReducedMotion ? 4 : 0)
+
+  useEffect(() => {
+    const el = scrollStoryRef.current
+    if (!el) return
+    const syncHeight = () => {
+      scrollStoryHeightRef.current = el.getBoundingClientRect().height
+    }
+    syncHeight()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(syncHeight)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   const { scrollYProgress: explainProgress } = useScroll({
     target: scrollStoryRef,
@@ -293,8 +307,7 @@ const ScrollStorySection = memo(function ScrollStorySection({
 
   useMotionValueEvent(explainProgress, 'change', (latest) => {
     if (prefersReducedMotion) return
-    const height = scrollStoryRef.current?.getBoundingClientRect().height ?? 0
-    if (height < 40) return
+    if (scrollStoryHeightRef.current < 40) return
     const nextStage = latest < 0.18 ? 0 : latest < 0.38 ? 1 : latest < 0.58 ? 2 : latest < 0.8 ? 3 : 4
     setActiveExplainStage((prev) => (prev === nextStage ? prev : nextStage))
   })
@@ -818,6 +831,7 @@ const CapabilitiesSection = memo(function CapabilitiesSection({
       const viewport = capViewportRef.current
       const track = capTrackRef.current
       if (!viewport || !track) return
+      capStoryHeightRef.current = capStoryRef.current?.getBoundingClientRect().height ?? 0
       const overflow = Math.max(0, track.scrollWidth - viewport.clientWidth)
       if (overflow > 0) {
         setMaxTravelPx(overflow)
@@ -828,6 +842,8 @@ const CapabilitiesSection = memo(function CapabilitiesSection({
     window.addEventListener('resize', updateTravel)
     return () => window.removeEventListener('resize', updateTravel)
   }, [])
+
+  const capStoryHeightRef = useRef(0)
 
   const { scrollYProgress: capProgress } = useScroll({
     target: capStoryRef,
@@ -842,8 +858,7 @@ const CapabilitiesSection = memo(function CapabilitiesSection({
   )
 
   useMotionValueEvent(capProgress, 'change', (latest) => {
-    const height = capStoryRef.current?.getBoundingClientRect().height ?? 0
-    if (height < 40) return
+    if (capStoryHeightRef.current < 40) return
     const nextCapability: CapabilityId =
       latest < 0.25 ? 'shapes' : latest < 0.5 ? 'connect' : latest < 0.75 ? 'notes' : 'organize'
     setActiveCapabilityId((prev) => (prev === nextCapability ? prev : nextCapability))
@@ -1290,6 +1305,21 @@ export function LandingPage() {
   }, [legalTopic])
 
   useEffect(() => {
+    let dragRafId = 0
+    let pendingDrag: { id: HeroNode['id']; x: number; y: number } | null = null
+
+    const flushDrag = () => {
+      dragRafId = 0
+      const pending = pendingDrag
+      if (!pending) return
+      pendingDrag = null
+      setNodeOffsets((prev) => ({
+        ...prev,
+        [pending.id]: { x: pending.x, y: pending.y },
+      }))
+      setHeroLayoutVersion((prev) => prev + 1)
+    }
+
     const handlePointerMove = (event: PointerEvent) => {
       const session = dragSessionRef.current
       if (!session) return
@@ -1302,16 +1332,19 @@ export function LandingPage() {
 
       const clampedDx = Math.max(session.minDx, Math.min(session.maxDx, session.originX + rawDx))
       const clampedDy = Math.max(session.minDy, Math.min(session.maxDy, session.originY + rawDy))
-      setNodeOffsets((prev) => ({
-        ...prev,
-        [session.id]: { x: clampedDx, y: clampedDy },
-      }))
-      setHeroLayoutVersion((prev) => prev + 1)
+      pendingDrag = { id: session.id, x: clampedDx, y: clampedDy }
+      if (!dragRafId) {
+        dragRafId = window.requestAnimationFrame(flushDrag)
+      }
     }
 
     const handlePointerUp = () => {
       const session = dragSessionRef.current
       if (!session) return
+      if (dragRafId) {
+        window.cancelAnimationFrame(dragRafId)
+        flushDrag()
+      }
       if (session.moved) {
         suppressClickNodeRef.current = session.id
       }
@@ -1323,6 +1356,7 @@ export function LandingPage() {
     window.addEventListener('pointerup', handlePointerUp)
     window.addEventListener('pointercancel', handlePointerUp)
     return () => {
+      if (dragRafId) window.cancelAnimationFrame(dragRafId)
       window.removeEventListener('pointermove', handlePointerMove)
       window.removeEventListener('pointerup', handlePointerUp)
       window.removeEventListener('pointercancel', handlePointerUp)

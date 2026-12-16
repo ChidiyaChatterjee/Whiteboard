@@ -11,6 +11,75 @@ SCRYPT_P = 1
 SCRYPT_DKLEN = 32
 SCRYPT_MAXMEM = 32 * 1024 * 1024
 
+PASSWORD_MIN_LENGTH = 12
+PASSWORD_MAX_LENGTH = 128
+
+COMMON_PASSWORDS: frozenset[str] = frozenset(
+    {
+        "123456789012",
+        "1234567890123",
+        "000000000000",
+        "111111111111",
+        "password1234",
+        "password12345",
+        "password123456",
+        "passw0rd1234",
+        "qwerty123456",
+        "qwertyuiop12",
+        "qwertyuiopasdf",
+        "admin1234567",
+        "administrator",
+        "welcome12345",
+        "letmein12345",
+        "iloveyou1234",
+        "football1234",
+        "monkey123456",
+        "dragon123456",
+        "abc123456789",
+        "changeme1234",
+        "trustno12345",
+        "whiteboard12",
+        "whiteboard123",
+        "correcthorse",
+    }
+)
+
+_SEQUENTIAL_RUNS = (
+    "01234567890123456789",
+    "98765432109876543210",
+    "abcdefghijklmnopqrstuvwxyz",
+    "zyxwvutsrqponmlkjihgfedcba",
+    "qwertyuiopasdfghjklzxcvbnm",
+)
+
+
+def _is_simple_pattern(password: str) -> bool:
+    lowered = password.lower()
+    if len(set(lowered)) <= 2:
+        return True
+    if any(lowered in run for run in _SEQUENTIAL_RUNS):
+        return True
+    return False
+
+
+def validate_password_strength(password: str) -> str:
+    """Validate password strength without altering or trimming the caller's input."""
+    if len(password) < PASSWORD_MIN_LENGTH:
+        raise ValueError(f"Password must be at least {PASSWORD_MIN_LENGTH} characters long.")
+    if len(password) > PASSWORD_MAX_LENGTH:
+        raise ValueError(f"Password must be {PASSWORD_MAX_LENGTH} characters or fewer.")
+
+    lowered = password.lower()
+    stripped_lowered = password.strip().lower()
+    if (
+        lowered in COMMON_PASSWORDS
+        or stripped_lowered in COMMON_PASSWORDS
+        or _is_simple_pattern(password)
+    ):
+        raise ValueError("Choose a less common, harder-to-guess password.")
+
+    return password
+
 
 def normalize_email(email: str) -> str:
     return email.strip().lower()

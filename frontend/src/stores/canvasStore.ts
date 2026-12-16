@@ -23,6 +23,8 @@ interface CanvasState {
   updateSelectedStyle: (patch: Partial<CanvasObject>) => void
   alignSelected: (alignment: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => void
   toggleSelectedLock: () => void
+  groupSelected: () => void
+  ungroupSelected: () => void
 }
 
 export const useCanvasStore = create<CanvasState>((set, get) => ({
@@ -146,6 +148,42 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       state.objects.map((object) =>
         state.selectedIds.includes(object.id) ? { ...object, locked: shouldLock } : object,
       ),
+    )
+  },
+
+  groupSelected: () => {
+    const state = get()
+    const selectedSet = new Set(state.selectedIds)
+    const eligible = state.objects.filter((object) => !object.locked && selectedSet.has(object.id))
+    if (eligible.length < 2) return
+    const eligibleSet = new Set(eligible.map((object) => object.id))
+    const groupId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `group-${crypto.randomUUID().slice(0, 8)}`
+        : `group-${Date.now().toString(36)}`
+    state.commitObjects(
+      state.objects.map((object) => (eligibleSet.has(object.id) ? { ...object, groupId } : object)),
+    )
+  },
+
+  ungroupSelected: () => {
+    const state = get()
+    const selectedSet = new Set(state.selectedIds)
+    const groupIds = new Set(
+      state.objects
+        .filter((object) => !object.locked && selectedSet.has(object.id) && object.groupId)
+        .map((object) => object.groupId!),
+    )
+    if (groupIds.size === 0) return
+    state.commitObjects(
+      state.objects.map((object) => {
+        if (object.locked || !object.groupId || !groupIds.has(object.groupId)) {
+          return object
+        }
+        const next = { ...object }
+        delete next.groupId
+        return next
+      }),
     )
   },
 }))

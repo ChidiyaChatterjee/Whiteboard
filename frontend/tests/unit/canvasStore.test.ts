@@ -100,4 +100,27 @@ describe('canvasStore', () => {
     useCanvasStore.getState().toggleSelectedLock()
     expect(useCanvasStore.getState().objects[0].locked).toBe(true)
   })
+
+  it('groups and ungroups unlocked selected objects with undo support while preserving locked items', () => {
+    useCanvasStore.getState().reset([
+      { id: 'a', type: 'rectangle', x: 0, y: 0, width: 40, height: 30, rotation: 0, fill: '#fff', stroke: '#000', strokeWidth: 1 },
+      { id: 'b', type: 'rectangle', x: 80, y: 0, width: 40, height: 30, rotation: 0, fill: '#fff', stroke: '#000', strokeWidth: 1 },
+      { id: 'locked-c', type: 'rectangle', x: 160, y: 0, width: 40, height: 30, rotation: 0, fill: '#fff', stroke: '#000', strokeWidth: 1, locked: true },
+    ])
+
+    useCanvasStore.getState().setSelectedIds(['a', 'b', 'locked-c'])
+    useCanvasStore.getState().groupSelected()
+
+    const grouped = useCanvasStore.getState().objects
+    expect(grouped[0].groupId).toBeTruthy()
+    expect(grouped[1].groupId).toBe(grouped[0].groupId)
+    expect(grouped[2].groupId).toBeUndefined()
+
+    useCanvasStore.getState().ungroupSelected()
+    expect(useCanvasStore.getState().objects.every((obj) => obj.groupId === undefined)).toBe(true)
+
+    useCanvasStore.getState().undo()
+    expect(useCanvasStore.getState().objects[0].groupId).toBeTruthy()
+    expect(useCanvasStore.getState().objects[1].groupId).toBe(useCanvasStore.getState().objects[0].groupId)
+  })
 })
