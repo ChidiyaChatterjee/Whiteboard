@@ -20,6 +20,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.schema import CreateTable
 from sqlalchemy.sql.dml import Delete, Update
 
+from app.ai.planner import GeminiDiagramPlan, PlannedNode
+from app.api.routes import ai as ai_routes
 from app.api.routes import auth as auth_routes
 from app.api.routes import boards as boards_routes
 from app.core.config import BACKEND_ROOT, Settings, settings
@@ -366,7 +368,7 @@ class _InMemoryAuthSession:
 class AuthEmailVerificationTests(unittest.TestCase):
     def setUp(self) -> None:
         self.original_db_url = settings.database_url
-        self.original_ai_key = settings.ai_api_key
+        self.original_ai_key = settings.gemini_api_key
         self.original_resend_key = settings.resend_api_key
         self.original_email_from = settings.email_from
         self.original_frontend_url = settings.frontend_url
@@ -380,7 +382,7 @@ class AuthEmailVerificationTests(unittest.TestCase):
         self.original_db_session = auth_routes.db_session
         self.original_boards_db_session = boards_routes.db_session
 
-        settings.ai_api_key = ""
+        settings.gemini_api_key = ""
         settings.resend_api_key = "re_test_mock_key_unused"
         settings.email_from = "Whiteboard <onboarding@resend.dev>"
         settings.frontend_url = "http://localhost:5173"
@@ -423,7 +425,7 @@ class AuthEmailVerificationTests(unittest.TestCase):
         auth_routes.db_session = self.original_db_session
         boards_routes.db_session = self.original_boards_db_session
         settings.database_url = self.original_db_url
-        settings.ai_api_key = self.original_ai_key
+        settings.gemini_api_key = self.original_ai_key
         settings.resend_api_key = self.original_resend_key
         settings.email_from = self.original_email_from
         settings.frontend_url = self.original_frontend_url
@@ -823,27 +825,33 @@ class AuthEmailVerificationTests(unittest.TestCase):
         session_cookie = extract_session_cookie(login)
         assert session_cookie is not None
 
-        settings.ai_api_key = "test-only-server-key"
+        settings.gemini_api_key = "test-only-server-key"
         settings.ai_rate_limit_requests = 1
         rate_limiter.reset()
 
-        ok_1 = request_asgi(
-            "POST",
-            "/api/ai/generate",
-            json_body={"prompt": "Draw system map"},
-            cookies={settings.session_cookie_name: session_cookie},
+        canned_plan = GeminiDiagramPlan(
+            explanation="Generated 1 system node.",
+            diagram_kind="architecture",
+            nodes=[PlannedNode(id="sys-1", type="rectangle", label="API", tone="blue")],
         )
-        self.assertEqual(ok_1.status_code, 200)
-        self.assertTrue(ok_1.json()["preview_required"])
+        with patch.object(ai_routes, "generate_diagram_plan", return_value=canned_plan):
+            ok_1 = request_asgi(
+                "POST",
+                "/api/ai/generate",
+                json_body={"prompt": "Draw system map"},
+                cookies={settings.session_cookie_name: session_cookie},
+            )
+            self.assertEqual(ok_1.status_code, 200)
+            self.assertTrue(ok_1.json()["preview_required"])
 
-        throttled = request_asgi(
-            "POST",
-            "/api/ai/generate",
-            json_body={"prompt": "One too many"},
-            cookies={settings.session_cookie_name: session_cookie},
-        )
-        self.assertEqual(throttled.status_code, 429)
-        self.assertEqual(throttled.json()["detail"]["code"], "RATE_LIMITED")
+            throttled = request_asgi(
+                "POST",
+                "/api/ai/generate",
+                json_body={"prompt": "One too many"},
+                cookies={settings.session_cookie_name: session_cookie},
+            )
+            self.assertEqual(throttled.status_code, 429)
+            self.assertEqual(throttled.json()["detail"]["code"], "RATE_LIMITED")
 
     def _register_verify_login(self, email: str, password: str = "strong-password-1") -> str:
         before_count = len(self.sent_emails)
@@ -919,18 +927,24 @@ class AuthEmailVerificationTests(unittest.TestCase):
         )
 
     def test_guest_ai_quota_is_separately_configurable(self) -> None:
-        settings.ai_api_key = "test-only-server-key"
+        settings.gemini_api_key = "test-only-server-key"
         settings.ai_guest_enabled = True
         settings.ai_guest_quota_requests = 2
         rate_limiter.reset()
 
-        g1 = request_asgi("POST", "/api/ai/generate", json_body={"prompt": "First guest diagram"})
-        self.assertEqual(g1.status_code, 200)
-        g2 = request_asgi("POST", "/api/ai/generate", json_body={"prompt": "Second guest diagram"})
-        self.assertEqual(g2.status_code, 200)
-        g3 = request_asgi("POST", "/api/ai/generate", json_body={"prompt": "Third guest blocked"})
-        self.assertEqual(g3.status_code, 429)
-        self.assertEqual(g3.json()["detail"]["code"], "RATE_LIMITED")
+        canned_plan = GeminiDiagramPlan(
+            explanation="Generated guest node.",
+            diagram_kind="flowchart",
+            nodes=[PlannedNode(id="g-1", type="rectangle", label="Start")],
+        )
+        with patch.object(ai_routes, "generate_diagram_plan", return_value=canned_plan):
+            g1 = request_asgi("POST", "/api/ai/generate", json_body={"prompt": "First guest diagram"})
+            self.assertEqual(g1.status_code, 200)
+            g2 = request_asgi("POST", "/api/ai/generate", json_body={"prompt": "Second guest diagram"})
+            self.assertEqual(g2.status_code, 200)
+            g3 = request_asgi("POST", "/api/ai/generate", json_body={"prompt": "Third guest blocked"})
+            self.assertEqual(g3.status_code, 429)
+            self.assertEqual(g3.json()["detail"]["code"], "RATE_LIMITED")
 
     def test_get_database_identity_omits_password(self) -> None:
         identity = get_database_identity("postgresql://wb_user:super-secret-pw@db.internal:5433/whiteboard_prod")
@@ -1088,6 +1102,88 @@ class AuthEmailVerificationTests(unittest.TestCase):
         self.assertEqual(res_fk.status_code, 200)
         self.assertEqual(res_fk.json()["message"], auth_routes.GENERIC_RESEND_MESSAGE)
         self.assertEqual(len(self.sent_emails), sent_before_fk)
+
+    def test_registration_password_policy_and_existing_user_login_compatibility(self) -> None:
+        from app.core.security import hash_password
+
+        # Below minimum length (< 12) rejected cleanly without creating user or sending email
+        short_res = request_asgi(
+            "POST",
+            "/api/auth/register",
+            json_body={"email": "short@example.com", "password": "short12345"},
+        )
+        self.assertEqual(short_res.status_code, 422)
+        self.assertIn("at least 12 characters", json.dumps(short_res.json()))
+        self.assertEqual(len(self.sent_emails), 0)
+
+        # Exceeding maximum length (> 128) rejected cleanly
+        long_res = request_asgi(
+            "POST",
+            "/api/auth/register",
+            json_body={"email": "long@example.com", "password": "A1!" + ("x" * 128)},
+        )
+        self.assertEqual(long_res.status_code, 422)
+        self.assertIn("128 characters or fewer", json.dumps(long_res.json()))
+        self.assertEqual(len(self.sent_emails), 0)
+
+        # Common & repetitive passwords rejected cleanly
+        for bad_pw in ("password1234", "PASSWORD1234", "123456789012", "aaaaaaaaaaaa"):
+            common_res = request_asgi(
+                "POST",
+                "/api/auth/register",
+                json_body={"email": "common@example.com", "password": bad_pw},
+            )
+            self.assertEqual(common_res.status_code, 422)
+        self.assertEqual(len(self.sent_emails), 0)
+
+        # Long non-common passphrase accepted without forcing arbitrary symbol rules,
+        # and leading/trailing spaces are NOT silently trimmed
+        padded_pw = "  aurora river cedar meadow  "
+        ok_res = request_asgi(
+            "POST",
+            "/api/auth/register",
+            json_body={"email": "passphrase@example.com", "password": padded_pw},
+        )
+        self.assertEqual(ok_res.status_code, 201)
+        raw_token = extract_token_from_url(
+            self.sent_emails[-1]["payload"]["text"].split("http://localhost:5173/verify-email?", 1)[1].splitlines()[0]
+        )
+        self.assertEqual(
+            request_asgi("POST", "/api/auth/verify-email", json_body={"token": raw_token}).status_code,
+            200,
+        )
+        # Stripped version must fail login, proving passwords are never silently trimmed
+        trimmed_login = request_asgi(
+            "POST",
+            "/api/auth/login",
+            json_body={"email": "passphrase@example.com", "password": padded_pw.strip()},
+        )
+        self.assertEqual(trimmed_login.status_code, 401)
+        exact_login = request_asgi(
+            "POST",
+            "/api/auth/login",
+            json_body={"email": "passphrase@example.com", "password": padded_pw},
+        )
+        self.assertEqual(exact_login.status_code, 200)
+
+        # Existing verified account with a pre-policy 8-character password can still log in
+        legacy_user = User(
+            id="legacy-user-1",
+            email="legacy@example.com",
+            password_hash=hash_password("oldpass8"),
+            email_verified=True,
+            email_verified_at=datetime.now(timezone.utc),
+            created_at=datetime.now(timezone.utc),
+        )
+        self.store.users[legacy_user.id] = legacy_user
+
+        legacy_login = request_asgi(
+            "POST",
+            "/api/auth/login",
+            json_body={"email": "legacy@example.com", "password": "oldpass8"},
+        )
+        self.assertEqual(legacy_login.status_code, 200)
+        self.assertIsNotNone(extract_session_cookie(legacy_login))
 
 
 if __name__ == "__main__":

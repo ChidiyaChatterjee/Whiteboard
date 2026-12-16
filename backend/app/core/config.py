@@ -32,9 +32,10 @@ class Settings(BaseSettings):
     resend_rate_limit_window_seconds: int = 300
     email_delivery_rate_limit_requests: int = 5
     email_delivery_rate_limit_window_seconds: int = 300
-    ai_api_key: str | None = None
-    ai_api_base: str | None = None
-    ai_model: str = "gpt-4o-mini"
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_timeout_seconds: float = 25.0
+    ai_max_operations: int = 60
 
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_ROOT / ".env"),

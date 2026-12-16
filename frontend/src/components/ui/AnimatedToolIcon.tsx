@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import {
   ArrowRight,
   Circle,
@@ -45,7 +46,10 @@ interface AnimatedToolIconProps {
   active?: boolean
 }
 
-export function AnimatedToolIcon({ kind, active = false }: AnimatedToolIconProps) {
+export const AnimatedToolIcon = memo(function AnimatedToolIcon({
+  kind,
+  active = false,
+}: AnimatedToolIconProps) {
   const motionReduced = useReducedMotion()
   const prefersReducedMotion =
     Boolean(motionReduced) ||
@@ -71,4 +75,4 @@ export function AnimatedToolIcon({ kind, active = false }: AnimatedToolIconProps
       <Icon size={17} strokeWidth={1.7} />
     </motion.span>
   )
-}
+})

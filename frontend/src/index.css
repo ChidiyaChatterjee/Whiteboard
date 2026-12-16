@@ -1011,7 +1011,119 @@ button { cursor: pointer; }
 .auth-page .auth-resend-form {
   margin-top: 8px;
 }
+.auth-page .auth-field-group {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 16px;
+}
+.auth-page .auth-field-group label {
+  margin-bottom: 0;
+}
+.auth-page .auth-password-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.auth-page .auth-password-field input {
+  width: 100%;
+  padding-right: 42px;
+}
+.auth-page .auth-visibility-btn {
+  position: absolute;
+  right: 4px;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.auth-page .auth-visibility-btn:hover:not(:disabled) {
+  color: #C5FF70;
+}
+.auth-page .auth-strength {
+  margin: -4px 0 18px;
+  padding: 10px 12px;
+  border: 1px solid #292D34;
+  border-radius: 2px;
+  background: #0B0D10;
+}
+.auth-page .auth-strength-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-secondary);
+}
+.auth-page .auth-strength-head strong.is-weak { color: #F5B3A6; }
+.auth-page .auth-strength-head strong.is-fair { color: #F2CB6B; }
+.auth-page .auth-strength-head strong.is-good { color: #9ED996; }
+.auth-page .auth-strength-head strong.is-strong { color: #C5FF70; }
+.auth-page .auth-strength-meter {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.auth-page .auth-strength-bar {
+  height: 4px;
+  border-radius: 1px;
+  background: #232730;
+  transition: background-color 180ms ease;
+}
+.auth-page .auth-strength-bar.is-filled.is-weak { background: #D6533B; }
+.auth-page .auth-strength-bar.is-filled.is-fair { background: #E8B84B; }
+.auth-page .auth-strength-bar.is-filled.is-good { background: #7EC878; }
+.auth-page .auth-strength-bar.is-filled.is-strong { background: #C5FF70; }
+.auth-page .auth-field-error {
+  margin: 8px 0 0;
+  color: #F5B3A6;
+  font-size: 12px;
+}
+.auth-page .auth-requirements {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+.auth-page .auth-requirements li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.auth-page .auth-requirements li svg {
+  opacity: 0.35;
+  flex-shrink: 0;
+}
+.auth-page .auth-requirements li.is-met {
+  color: #DDF7B2;
+}
+.auth-page .auth-requirements li.is-met svg {
+  color: #C5FF70;
+  opacity: 1;
+}
+.auth-page .auth-match-hint {
+  margin: -8px 0 14px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.auth-page .auth-match-hint.is-match { color: #DDF7B2; }
+.auth-page .auth-match-hint.is-mismatch { color: #F5B3A6; }
 .auth-form .command-primary { width: 100%; margin-top: 10px; }
+.auth-form .command-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .auth-alternate {
   width: 100%;
   height: 38px;
@@ -3040,28 +3152,63 @@ button { cursor: pointer; }
 }
 .dashboard-page .dashboard-storage-notice {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 14px;
   margin-top: 14px;
   border: 1px solid #7C6643;
   border-radius: 2px;
-  padding: 9px 12px;
+  padding: 10px 14px;
   background: #191C21;
   color: #E9C86A;
   font: 500 12px/1.4 var(--font-ui);
 }
-.dashboard-page .dashboard-storage-notice button {
+.dashboard-page .dashboard-storage-notice > span {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.dashboard-page .dashboard-storage-notice .guest-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  max-width: 100%;
+}
+.dashboard-page .dashboard-storage-notice button.folder-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: auto;
+  min-height: 30px;
+  padding: 6px 12px;
+  border-color: rgba(197, 255, 112, 0.45);
+  background: #121418;
+  color: #C5FF70;
+  font: 500 11px/1.3 var(--font-mono);
+  white-space: normal;
+  text-align: center;
+}
+.dashboard-page .dashboard-storage-notice button.folder-control:hover:not(:disabled) {
+  border-color: #C5FF70;
+  background: #191C21;
+  color: #C5FF70;
+}
+.dashboard-page .dashboard-storage-notice button[aria-label^="Dismiss"] {
   display: inline-grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: 1px solid #292D34;
   border-radius: 2px;
   background: #121418;
   color: #A5A7AD;
 }
-.dashboard-page .dashboard-storage-notice button:hover {
+.dashboard-page .dashboard-storage-notice button[aria-label^="Dismiss"]:hover {
   border-color: #C5FF70;
   color: #C5FF70;
 }
@@ -4158,7 +4305,8 @@ button { cursor: pointer; }
 }
 
 .dashboard-page .app-sidebar .nav-icon-motion svg {
-  overflow: visible;
+  overflow: hidden;
+  flex-shrink: 0;
 }
 
 .dashboard-page .app-sidebar .nav-icon-motion svg * {
@@ -4167,49 +4315,49 @@ button { cursor: pointer; }
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
 }
 
-/* Boards (Grid2X2): crisp outer tile expand + inner divider cross-scale */
+/* Boards (Grid2X2): crisp contained grid focus */
 .dashboard-page .app-sidebar button:is(:hover, :focus-visible) .nav-icon-motion[data-nav-icon="boards"] svg rect {
-  transform: scale(1.12);
+  transform: scale(0.95);
 }
 .dashboard-page .app-sidebar button:is(:hover, :focus-visible) .nav-icon-motion[data-nav-icon="boards"] svg path:nth-of-type(1) {
-  transform: scaleY(1.22);
+  transform: scaleY(1.06);
   transition-delay: 25ms;
 }
 .dashboard-page .app-sidebar button:is(:hover, :focus-visible) .nav-icon-motion[data-nav-icon="boards"] svg path:nth-of-type(2) {
-  transform: scaleX(1.22);
+  transform: scaleX(1.06);
   transition-delay: 45ms;
 }
 
-/* Templates (LayoutTemplate): staggered multi-panel layout spread */
+/* Templates (LayoutTemplate): staggered multi-panel layout shift inside bounds */
 .dashboard-page .app-sidebar button:is(:hover, :focus-visible) .nav-icon-motion[data-nav-icon="templates"] svg rect:nth-of-type(1) {
-  transform: translateY(-2px);
+  transform: translateY(-0.9px);
 }
 .dashboard-page .app-sidebar button:is(:hover, :focus-visible) .nav-icon-motion[data-nav-icon="templates"] svg rect:nth-of-type(2) {
-  transform: translate(-1.8px, 1.5px);
+  transform: translate(-0.8px, 0.8px);
   transition-delay: 30ms;
 }
 .dashboard-page .app-sidebar button:is(:hover, :focus-visible) .nav-icon-motion[data-nav-icon="templates"] svg rect:nth-of-type(3) {
-  transform: translate(1.8px, 1.5px);
+  transform: translate(0.8px, 0.8px);
   transition-delay: 55ms;
 }
 
 /* Settings (Settings gear): smooth 45deg turn + center ring focus */
 .dashboard-page .app-sidebar button:is(:hover, :focus-visible) .nav-icon-motion[data-nav-icon="settings"] svg path {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
+  transform-box: fill-box;
+  transform-origin: center;
   transform: rotate(45deg);
   transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .dashboard-page .app-sidebar button:is(:hover, :focus-visible) .nav-icon-motion[data-nav-icon="settings"] svg circle {
-  transform: scale(1.18);
+  transform: scale(1.12);
 }
 
-/* Sign in & Sign out (LogIn / LogOut): clean directional arrow glide */
+/* Sign in & Sign out (LogIn / LogOut): clean directional arrow glide inside bounds */
 .dashboard-page .app-sidebar button:is(:hover, :focus-visible) .nav-icon-motion[data-nav-icon="signin"] svg path:nth-of-type(1),
 .dashboard-page .app-sidebar button:is(:hover, :focus-visible) .nav-icon-motion[data-nav-icon="signin"] svg path:nth-of-type(2),
 .dashboard-page .app-sidebar button:is(:hover, :focus-visible) .nav-icon-motion[data-nav-icon="signout"] svg path:nth-of-type(1),
 .dashboard-page .app-sidebar button:is(:hover, :focus-visible) .nav-icon-motion[data-nav-icon="signout"] svg path:nth-of-type(2) {
-  transform: translateX(3px);
+  transform: translateX(1.6px);
 }
 
 .dashboard-page .app-sidebar button:focus-visible {
@@ -4237,6 +4385,7 @@ button { cursor: pointer; }
 }
 .dashboard-page .guest-quota-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -4284,6 +4433,7 @@ button { cursor: pointer; }
 .guest-limit-actions,
 .guest-import-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -4407,68 +4557,68 @@ button { cursor: pointer; }
 
 @keyframes tool-icon-activate {
   0% { transform: scale(0.88); }
-  55% { transform: scale(1.14); }
+  55% { transform: scale(1.06); }
   100% { transform: scale(1); }
 }
 
 @keyframes tool-select-click {
   0% { transform: translate(0, 0) rotate(0deg) scale(1); }
-  45% { transform: translate(-2.4px, -2.4px) rotate(-12deg) scale(1.14); }
-  70% { transform: translate(-1.2px, -1.2px) rotate(-8deg) scale(0.88); }
-  100% { transform: translate(-1.8px, -1.8px) rotate(-10deg) scale(1.1); }
+  45% { transform: translate(-1.1px, -1.1px) rotate(-10deg) scale(1.02); }
+  70% { transform: translate(-0.4px, -0.4px) rotate(-6deg) scale(0.88); }
+  100% { transform: translate(-0.8px, -0.8px) rotate(-8deg) scale(1); }
 }
 
 @keyframes tool-hand-wave {
   0% { transform: rotate(0deg) scale(1); }
-  35% { transform: rotate(-16deg) translateY(-1px) scale(1.12); }
-  70% { transform: rotate(12deg) translateY(-0.5px) scale(1.12); }
-  100% { transform: rotate(-10deg) translateY(-0.8px) scale(1.12); }
+  35% { transform: rotate(-13deg) scale(0.96); }
+  70% { transform: rotate(10deg) scale(0.96); }
+  100% { transform: rotate(-8deg) scale(0.98); }
 }
 
 @keyframes tool-rect-draw {
   0% { transform: scale(1, 1); }
-  35% { transform: scale(0.72, 1.18); }
-  72% { transform: scale(1.2, 0.92); }
-  100% { transform: scale(1.15, 1.05); }
+  35% { transform: scale(0.76, 1.04); }
+  72% { transform: scale(1.04, 0.88); }
+  100% { transform: scale(1, 0.94); }
 }
 
 @keyframes tool-ellipse-draw {
-  0% { stroke-dasharray: 64; stroke-dashoffset: 56; transform: scale(0.88); }
-  70% { stroke-dasharray: 64; stroke-dashoffset: 0; transform: scale(1.18); }
-  100% { stroke-dasharray: 64; stroke-dashoffset: 0; transform: scale(1.14); }
+  0% { stroke-dasharray: 64; stroke-dashoffset: 56; transform: scale(0.86); }
+  70% { stroke-dasharray: 64; stroke-dashoffset: 0; transform: scale(1.02); }
+  100% { stroke-dasharray: 64; stroke-dashoffset: 0; transform: scale(1); }
 }
 
 @keyframes tool-line-draw {
-  0% { stroke-dasharray: 16; stroke-dashoffset: 16; transform: scaleX(0.7); }
-  70% { stroke-dasharray: 16; stroke-dashoffset: 0; transform: scaleX(1.3); }
-  100% { stroke-dasharray: 16; stroke-dashoffset: 0; transform: scaleX(1.24); }
+  0% { stroke-dasharray: 16; stroke-dashoffset: 16; transform: scaleX(0.65); }
+  70% { stroke-dasharray: 16; stroke-dashoffset: 0; transform: scaleX(1.04); }
+  100% { stroke-dasharray: 16; stroke-dashoffset: 0; transform: scaleX(1); }
 }
 
 @keyframes tool-arrow-shoot {
   0% { transform: translateX(0); }
-  30% { transform: translateX(-1.8px); }
-  72% { transform: translateX(3.4px); }
-  100% { transform: translateX(2.6px); }
+  30% { transform: translateX(-1.4px); }
+  72% { transform: translateX(1.6px); }
+  100% { transform: translateX(1.2px); }
 }
 
 @keyframes tool-pencil-sketch {
   0% { transform: translate(0, 0) rotate(0deg) scale(1); }
-  35% { transform: translate(-2.4px, 2.2px) rotate(-16deg) scale(1.12); }
-  70% { transform: translate(1.8px, 0.4px) rotate(-4deg) scale(1.1); }
-  100% { transform: translate(-1.2px, 1.2px) rotate(-14deg) scale(1.1); }
+  35% { transform: translate(-1.1px, 1px) rotate(-13deg) scale(0.96); }
+  70% { transform: translate(1px, 0.2px) rotate(-3deg) scale(0.98); }
+  100% { transform: translate(-0.7px, 0.7px) rotate(-11deg) scale(0.98); }
 }
 
 @keyframes tool-text-caret {
   0% { opacity: 1; transform: scaleY(1); }
-  45% { opacity: 0.25; transform: scaleY(1.26); }
-  100% { opacity: 1; transform: scaleY(1.22); }
+  45% { opacity: 0.25; transform: scaleY(0.78); }
+  100% { opacity: 1; transform: scaleY(1.04); }
 }
 
 @keyframes tool-eraser-rub {
   0% { transform: translate(0, 0) rotate(0deg) scale(1); }
-  35% { transform: translate(-2.6px, 1.2px) rotate(-18deg) scale(1.12); }
-  70% { transform: translate(2.2px, -0.6px) rotate(10deg) scale(1.1); }
-  100% { transform: translate(-1.2px, 0.6px) rotate(-14deg) scale(1.1); }
+  35% { transform: translate(-1.2px, 0.7px) rotate(-14deg) scale(0.96); }
+  70% { transform: translate(1.2px, -0.4px) rotate(8deg) scale(0.98); }
+  100% { transform: translate(-0.7px, 0.4px) rotate(-11deg) scale(0.98); }
 }
 
 .workspace .tool-rail .tool-icon-motion {
@@ -4477,6 +4627,7 @@ button { cursor: pointer; }
   justify-content: center;
   width: 17px;
   height: 17px;
+  overflow: hidden;
   flex-shrink: 0;
   will-change: transform;
 }
@@ -4486,7 +4637,7 @@ button { cursor: pointer; }
 }
 
 .workspace .tool-rail .tool-icon-motion svg {
-  overflow: visible;
+  overflow: hidden;
   transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
@@ -4505,14 +4656,14 @@ button { cursor: pointer; }
 }
 
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="lasso"] svg path:nth-of-type(1) {
-  transform: rotate(-22deg) scale(1.15);
+  transform: rotate(-16deg) scale(0.95);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="lasso"] svg circle {
-  transform: scale(1.45);
+  transform: scale(1.22);
   transition-delay: 35ms;
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="lasso"] svg path:nth-of-type(2) {
-  transform: translateY(1.8px) rotate(14deg);
+  transform: translateY(0.8px) rotate(10deg);
 }
 
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="rectangle"] svg rect {
@@ -4524,7 +4675,7 @@ button { cursor: pointer; }
 }
 
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="diamond"] svg path {
-  transform: rotate(45deg) scale(1.1);
+  transform: rotate(45deg) scale(0.92);
 }
 
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="line"] svg path {
@@ -4532,7 +4683,7 @@ button { cursor: pointer; }
 }
 
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="arrow"] svg path:nth-of-type(1) {
-  transform: scaleX(1.18);
+  transform: scaleX(0.92);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="arrow"] svg path:nth-of-type(2) {
   animation: tool-arrow-shoot 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
@@ -4546,10 +4697,10 @@ button { cursor: pointer; }
   animation: tool-text-caret 420ms ease forwards;
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="text"] svg path:nth-of-type(2) {
-  transform: translateX(2.2px);
+  transform: translateX(1px);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="text"] svg path:nth-of-type(3) {
-  transform: translateX(-2.2px);
+  transform: translateX(-1px);
 }
 
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="eraser"] svg {
@@ -4557,64 +4708,64 @@ button { cursor: pointer; }
 }
 
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="sticky"] svg {
-  transform: rotate(-7deg) translateY(-1.4px) scale(1.08);
+  transform: rotate(-6deg) scale(0.96);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="sticky"] svg path:nth-of-type(2) {
-  transform: translate(-2px, -2px) scale(1.3);
+  transform: translate(-1.2px, -1.2px) scale(1.14);
   transition-delay: 35ms;
 }
 
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="frame"] svg {
-  transform: scale(1.08);
+  transform: scale(0.92);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="frame"] svg line:nth-of-type(1) {
-  transform: translateY(-2px);
+  transform: translateY(-1.2px);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="frame"] svg line:nth-of-type(2) {
-  transform: translateY(2px);
+  transform: translateY(1.2px);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="frame"] svg line:nth-of-type(3) {
-  transform: translateX(-2px);
+  transform: translateX(-1.2px);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="frame"] svg line:nth-of-type(4) {
-  transform: translateX(2px);
+  transform: translateX(1.2px);
 }
 
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="image"] svg rect {
-  transform: scale(1.06);
+  transform: scale(0.96);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="image"] svg circle {
-  transform: translate(-1px, -2.2px) scale(1.42);
+  transform: translate(-0.8px, -1.2px) scale(1.22);
   transition-delay: 35ms;
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="image"] svg path {
-  transform: translateY(-1px) scale(1.06);
+  transform: translateY(-0.8px) scale(0.98);
 }
 
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="laser"] svg path:nth-of-type(1) {
-  transform: translate(2.4px, -2.4px) scale(1.32);
+  transform: translate(1px, -1px) scale(1.12);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="laser"] svg path:nth-of-type(2) {
-  transform: translate(-2.6px, -1px) scale(1.32);
+  transform: translate(-1px, -0.5px) scale(1.12);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="laser"] svg path:nth-of-type(3) {
-  transform: translate(-2.4px, 2.4px) scale(1.32);
+  transform: translate(-1px, 1px) scale(1.12);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="laser"] svg path:nth-of-type(4) {
-  transform: translate(-1px, -2.6px) scale(1.32);
+  transform: translate(-0.5px, -1px) scale(1.12);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="laser"] svg path:nth-of-type(5) {
-  transform: translate(1px, 1px) scale(0.86);
+  transform: translate(0.7px, 0.7px) scale(0.86);
 }
 
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="library"] svg path {
-  transform: translateY(-2.4px) rotate(-8deg) scale(1.12);
+  transform: translateY(-0.9px) rotate(-6deg) scale(0.96);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="library"] svg rect {
-  transform: translate(-2px, 1.8px) rotate(-14deg);
+  transform: translate(-0.8px, 0.7px) rotate(-10deg) scale(0.95);
 }
 .workspace .tool-rail button:is(:hover, :focus-visible) [data-tool-icon="library"] svg circle {
-  transform: translate(2px, 1.8px) scale(1.24);
+  transform: translate(0.7px, 0.7px) scale(1.06);
 }
 
 /* ==========================================================================
@@ -4624,23 +4775,23 @@ button { cursor: pointer; }
 
 @keyframes icon-arrow-right-shoot {
   0% { transform: translateX(0); }
-  30% { transform: translateX(-1.5px); }
-  72% { transform: translateX(3.4px); }
-  100% { transform: translateX(2.6px); }
+  30% { transform: translateX(-1.2px); }
+  72% { transform: translateX(1.6px); }
+  100% { transform: translateX(1.2px); }
 }
 
 @keyframes icon-arrow-upright-shoot {
   0% { transform: translate(0, 0); }
-  30% { transform: translate(-1.2px, 1.2px); }
-  72% { transform: translate(3px, -3px); }
-  100% { transform: translate(2.2px, -2.2px); }
+  30% { transform: translate(-1px, 1px); }
+  72% { transform: translate(1.4px, -1.4px); }
+  100% { transform: translate(1px, -1px); }
 }
 
 @keyframes icon-arrow-down-drop {
   0% { transform: translateY(0); }
-  35% { transform: translateY(-1.4px); }
-  75% { transform: translateY(3px); }
-  100% { transform: translateY(2.2px); }
+  35% { transform: translateY(-1px); }
+  75% { transform: translateY(1.6px); }
+  100% { transform: translateY(1.1px); }
 }
 
 @keyframes icon-spin-ccw {
@@ -4650,18 +4801,21 @@ button { cursor: pointer; }
 
 @keyframes icon-dot-ripple {
   0% { transform: scale(1); }
-  50% { transform: scale(1.48); }
-  100% { transform: scale(1.18); }
+  50% { transform: scale(1.35); }
+  100% { transform: scale(1.12); }
 }
 
 @keyframes icon-check-draw {
-  0% { stroke-dasharray: 28; stroke-dashoffset: 28; transform: scale(0.86); }
-  75% { stroke-dasharray: 28; stroke-dashoffset: 0; transform: scale(1.14); }
+  0% { stroke-dasharray: 28; stroke-dashoffset: 28; transform: scale(0.88); }
+  75% { stroke-dasharray: 28; stroke-dashoffset: 0; transform: scale(1.04); }
   100% { stroke-dasharray: 28; stroke-dashoffset: 0; transform: scale(1); }
 }
 
 svg.lucide {
-  overflow: visible;
+  overflow: hidden;
+  flex-shrink: 0;
+  transform-box: border-box;
+  transform-origin: center;
   transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
@@ -4673,7 +4827,7 @@ svg.lucide * {
 
 /* Directional Arrows & Chevrons */
 :is(button:not(:disabled), a):is(:hover, :focus-visible) svg.lucide-arrow-right path:nth-of-type(1) {
-  transform: scaleX(1.18);
+  transform: scaleX(0.94);
 }
 :is(button:not(:disabled), a):is(:hover, :focus-visible) svg.lucide-arrow-right path:nth-of-type(2) {
   animation: icon-arrow-right-shoot 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
@@ -4689,68 +4843,493 @@ svg.lucide * {
 
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-arrow-up-down path:nth-of-type(1),
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-arrow-up-down path:nth-of-type(2) {
-  transform: translateY(2.2px);
+  transform: translateY(1.2px);
 }
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-arrow-up-down path:nth-of-type(3),
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-arrow-up-down path:nth-of-type(4) {
-  transform: translateY(-2.2px);
+  transform: translateY(-1.2px);
 }
 
 button[aria-expanded="true"] svg.lucide-chevron-down {
   transform: rotate(180deg);
 }
 button:not([aria-expanded="true"]):not(:disabled):is(:hover, :focus-visible) svg.lucide-chevron-down {
-  transform: translateY(2px);
+  transform: translateY(1.2px);
 }
 
 /* Replay / Undo / Redo */
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-rotate-ccw {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
+  transform-box: border-box;
+  transform-origin: center;
   animation: icon-spin-ccw 440ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-undo-2 {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
-  transform: rotate(-22deg) translateX(-1.5px) scale(1.08);
+  transform-box: border-box;
+  transform-origin: center;
+  transform: rotate(-18deg) scale(0.95);
 }
 
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-redo-2 {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
-  transform: rotate(22deg) translateX(1.5px) scale(1.08);
+  transform-box: border-box;
+  transform-origin: center;
+  transform: rotate(18deg) scale(0.95);
 }
 
 /* Settings Gear (Workspace header & any standalone gear) */
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-settings path {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
+  transform-box: fill-box;
+  transform-origin: center;
   transform: rotate(45deg);
   transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-settings circle {
-  transform: scale(1.2);
+  transform: scale(1.12);
 }
 
-/* Plus & Close (X) */
+/* Plus (keep X static without hover rotation) */
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-plus {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
-  transform: rotate(90deg) scale(1.16);
+  transform-box: border-box;
+  transform-origin: center;
+  transform: rotate(90deg);
 }
 
-button:not(:disabled):is(:hover, :focus-visible) svg.lucide-x {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
-  transform: rotate(90deg) scale(1.16);
+svg.lucide-x,
+svg.lucide-x * {
+  transition: none;
+  animation: none;
+  transform: none;
+}
+
+/* ==========================================================================
+   AI Drawing Agent Assistant Drawer & SVG Preview (Mounted via Adapter)
+   ========================================================================== */
+
+.ai-launcher-btn {
+  position: fixed;
+  z-index: 26;
+  top: 118px;
+  right: 14px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(197, 255, 112, 0.55);
+  border-radius: 2px;
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
+  padding: 0 14px;
+  background: rgba(18, 20, 24, 0.96);
+  color: #C5FF70;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.ai-launcher-btn:hover {
+  border-color: #C5FF70;
+  background: #191C21;
+}
+.ai-launcher-btn:hover svg.lucide-sparkles path:nth-of-type(1) {
+  transform: rotate(24deg) scale(1.16);
+}
+
+.ai-drawer {
+  position: fixed;
+  z-index: 34;
+  top: 74px;
+  right: 14px;
+  bottom: 64px;
+  width: min(360px, calc(100vw - 28px));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #292D34;
+  border-top: 2px solid #C5FF70;
+  border-radius: 2px;
+  background: #121418;
+  color: #F0F0EC;
+  box-shadow: -10px 18px 44px rgba(0, 0, 0, 0.55);
+}
+
+.ai-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid #292D34;
+  background: #0D0F12;
+}
+.ai-drawer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #C5FF70;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.ai-selection-tag {
+  padding: 2px 7px;
+  border: 1px solid #292D34;
+  border-radius: 2px;
+  background: #191C21;
+  color: #D7D9DC;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+}
+.ai-drawer-close {
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid #292D34;
+  border-radius: 2px;
+  background: #191C21;
+  color: #A5A7AD;
+  cursor: pointer;
+}
+.ai-drawer-close:hover {
+  border-color: #C5FF70;
+  color: #F0F0EC;
+}
+
+.ai-drawer-controls {
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #292D34;
+}
+.ai-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid #292D34;
+  border-radius: 2px;
+  background: #0B0D10;
+}
+.ai-mode-tabs button {
+  height: 26px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #858993;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  cursor: pointer;
+}
+.ai-mode-tabs button.is-active {
+  background: #191C21;
+  color: #C5FF70;
+}
+.ai-hint-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ai-hint-row button {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid #292D34;
+  border-radius: 2px;
+  background: #191C21;
+  color: #A5A7AD;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  cursor: pointer;
+}
+.ai-hint-row button.is-active {
+  border-color: #C5FF70;
+  color: #C5FF70;
+}
+
+.ai-drawer-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 12px 14px;
+  display: grid;
+  gap: 12px;
+}
+.ai-suggestions p {
+  margin: 0 0 10px;
+  color: #A5A7AD;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.ai-suggestion-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ai-suggestion-chips button {
+  padding: 6px 10px;
+  border: 1px solid #292D34;
+  border-radius: 2px;
+  background: #191C21;
+  color: #F0F0EC;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ai-suggestion-chips button:hover:not(:disabled) {
+  border-color: #C5FF70;
+  color: #C5FF70;
+}
+
+.ai-history {
+  display: grid;
+  gap: 8px;
+}
+.ai-turn {
+  padding: 9px 11px;
+  border: 1px solid #292D34;
+  border-radius: 2px;
+  background: #0D0F12;
+}
+.ai-turn.is-assistant {
+  border-left: 2px solid #C5FF70;
+  background: #16191E;
+}
+.ai-turn-role {
+  display: block;
+  margin-bottom: 4px;
+  color: #858993;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+.ai-turn.is-assistant .ai-turn-role {
+  color: #C5FF70;
+}
+.ai-turn p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #F0F0EC;
+}
+.ai-turn-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  color: #858993;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.ai-turn-meta-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ai-turn-action-btn,
+.ai-selection-actions button {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid rgba(197, 255, 112, 0.45);
+  border-radius: 2px;
+  background: rgba(197, 255, 112, 0.08);
+  color: #C5FF70;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  cursor: pointer;
+}
+.ai-turn-action-btn:hover,
+.ai-selection-actions button:hover {
+  border-color: #C5FF70;
+  background: rgba(197, 255, 112, 0.16);
+}
+.ai-selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+.ai-turn-meta .is-applied { color: #C5FF70; }
+.ai-turn-meta .is-rejected { color: #F5B3A6; }
+
+.ai-loading-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(197, 255, 112, 0.4);
+  border-radius: 2px;
+  background: rgba(197, 255, 112, 0.06);
+  color: #DDF7B2;
+  font-size: 12px;
+}
+.ai-cancel-btn,
+.ai-secondary-btn {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid #292D34;
+  border-radius: 2px;
+  background: #191C21;
+  color: #F0F0EC;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ai-cancel-btn:hover,
+.ai-secondary-btn:hover:not(:disabled) {
+  border-color: #C5FF70;
+  color: #C5FF70;
+}
+
+.ai-error-box {
+  padding: 10px 12px;
+  border: 1px solid #8A3F32;
+  border-radius: 2px;
+  background: rgba(214, 83, 59, 0.12);
+  color: #F5B3A6;
+  font-size: 12.5px;
+}
+.ai-error-box p { margin: 0; }
+.ai-error-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.ai-error-actions button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid #292D34;
+  border-radius: 2px;
+  background: #121418;
+  color: #C5FF70;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ai-preview-card {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid rgba(197, 255, 112, 0.45);
+  border-radius: 2px;
+  background: #0B0D10;
+}
+.ai-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #C5FF70;
+}
+.ai-preview-head span { color: #A5A7AD; }
+.ai-preview-stage {
+  height: 170px;
+  border: 1px solid #292D34;
+  border-radius: 2px;
+  background-color: #FAF9F5;
+  background-image: radial-gradient(rgba(32, 33, 31, 0.16) 1px, transparent 1px);
+  background-size: 14px 14px;
+  overflow: hidden;
+}
+.ai-preview-stage svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.ai-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ai-preview-actions .command-primary,
+.ai-send-btn {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid #C5FF70;
+  border-radius: 2px;
+  background: #C5FF70;
+  color: #08090B;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ai-send-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ai-prompt-form {
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid #292D34;
+  background: #0D0F12;
+}
+.ai-prompt-form textarea {
+  width: 100%;
+  resize: none;
+  border: 1px solid #292D34;
+  border-radius: 2px;
+  padding: 8px 10px;
+  background: #191C21;
+  color: #F0F0EC;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  line-height: 1.45;
+  outline: 0;
+}
+.ai-prompt-form textarea:focus {
+  border-color: #C5FF70;
+}
+.ai-prompt-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+button:not(:disabled):is(:hover, :focus-visible) svg.lucide-refresh-cw {
+  transform-box: border-box;
+  transform-origin: center;
+  transform: rotate(180deg);
+}
+button:not(:disabled):is(:hover, :focus-visible) svg.lucide-send {
+  transform: translate(1px, -1px) scale(0.95);
+}
+
+@media (max-width: 640px) {
+  .ai-launcher-btn {
+    top: 112px;
+    right: 8px;
+  }
+  .ai-drawer {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 58px;
+    width: auto;
+    max-height: min(65vh, 480px);
+  }
 }
 
 /* Search, More Dots, Copy, Trash */
 :is(button:not(:disabled), .search-field):is(:hover, :focus-within, :focus-visible) svg.lucide-search {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
-  transform: rotate(-14deg) scale(1.14);
+  transform-box: border-box;
+  transform-origin: center;
+  transform: rotate(-12deg) scale(0.96);
 }
 
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-ellipsis circle:nth-of-type(1) {
@@ -4764,115 +5343,115 @@ button:not(:disabled):is(:hover, :focus-visible) svg.lucide-ellipsis circle:nth-
 }
 
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-copy rect {
-  transform: translate(1.8px, 1.8px);
+  transform: translate(0.9px, 0.9px) scale(0.95);
 }
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-copy path {
-  transform: translate(-1.6px, -1.6px);
+  transform: translate(-0.8px, -0.8px) scale(0.95);
 }
 
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-trash path:nth-of-type(4),
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-trash path:nth-of-type(5) {
-  transform: translateY(-2.2px) rotate(-14deg);
+  transform: translateY(-1px) rotate(-10deg);
 }
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-trash path:nth-of-type(1),
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-trash path:nth-of-type(2),
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-trash path:nth-of-type(3) {
-  transform: rotate(4deg);
+  transform: rotate(3deg) scale(0.96);
 }
 
 /* Export, Import, Code, Braces, Share, Lock, Maximize, Zoom, Sliders */
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-download path:nth-of-type(1),
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-download path:nth-of-type(3) {
-  transform: translateY(2.6px);
+  transform: translateY(1.2px);
 }
 
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-upload path:nth-of-type(1),
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-upload path:nth-of-type(2) {
-  transform: translateY(-2.6px);
+  transform: translateY(-1.2px);
 }
 
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-code-xml path:nth-of-type(1) {
-  transform: translateX(2.2px);
+  transform: translateX(1px);
 }
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-code-xml path:nth-of-type(2) {
-  transform: translateX(-2.2px);
+  transform: translateX(-1px);
 }
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-code-xml path:nth-of-type(3) {
-  transform: rotate(8deg) scale(1.08);
+  transform: rotate(6deg) scale(0.96);
 }
 
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-braces path:nth-of-type(1) {
-  transform: translateX(-2px);
+  transform: translateX(-1px);
 }
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-braces path:nth-of-type(2) {
-  transform: translateX(2px);
+  transform: translateX(1px);
 }
 
 :is(button:not(:disabled), .obsidian-cap-stage):is(:hover, :focus-visible, .is-active) svg.lucide-share-2 circle {
-  transform: scale(1.32);
+  transform: scale(1.16);
 }
 :is(button:not(:disabled), .obsidian-cap-stage):is(:hover, :focus-visible, .is-active) svg.lucide-share-2 line {
-  transform: scale(1.1);
+  transform: scale(0.96);
 }
 
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-lock path {
-  transform: translateY(-2.2px) rotate(-10deg);
+  transform: translateY(-1.2px) rotate(-8deg);
 }
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-lock rect {
-  transform: scale(1.06);
+  transform: scale(0.96);
 }
 
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-maximize-2 path:nth-of-type(1),
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-maximize-2 path:nth-of-type(2) {
-  transform: translate(2px, -2px);
+  transform: translate(0.9px, -0.9px);
 }
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-maximize-2 path:nth-of-type(3),
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-maximize-2 path:nth-of-type(4) {
-  transform: translate(-2px, 2px);
+  transform: translate(-0.9px, 0.9px);
 }
 
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-zoom-in {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
-  transform: rotate(-12deg) scale(1.14);
+  transform-box: border-box;
+  transform-origin: center;
+  transform: rotate(-10deg) scale(0.96);
 }
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-zoom-out {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
-  transform: rotate(-12deg) scale(0.92);
+  transform-box: border-box;
+  transform-origin: center;
+  transform: rotate(-10deg) scale(0.9);
 }
 
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-sliders-horizontal path:nth-of-type(3) {
-  transform: translateX(2.4px);
+  transform: translateX(1.4px);
 }
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-sliders-horizontal path:nth-of-type(4) {
-  transform: translateX(-2.4px);
+  transform: translateX(-1.4px);
 }
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-sliders-horizontal path:nth-of-type(8) {
-  transform: translateX(2px);
+  transform: translateX(1.2px);
 }
 
 /* Non-tool-rail Image, Pencil & Sparkles */
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-image:not(.tool-icon-motion svg) circle {
-  transform: translate(-1px, -2.2px) scale(1.42);
+  transform: translate(-0.7px, -1px) scale(1.2);
 }
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-image:not(.tool-icon-motion svg) path {
-  transform: translateY(-1px) scale(1.06);
+  transform: translateY(-0.6px) scale(0.98);
 }
 
 button:not(:disabled):is(:hover, :focus-visible) svg.lucide-pencil:not(.tool-icon-motion svg) {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
-  transform: translate(-1.2px, 1.2px) rotate(-14deg) scale(1.1);
+  transform-box: border-box;
+  transform-origin: center;
+  transform: rotate(-12deg) scale(0.96);
 }
 
 .wb-brand:hover svg.lucide-sparkles path:nth-of-type(1) {
-  transform: rotate(24deg) scale(1.16);
+  transform: rotate(20deg) scale(0.96);
 }
 .wb-brand:hover svg.lucide-sparkles circle,
 .wb-brand:hover svg.lucide-sparkles path:nth-of-type(2),
 .wb-brand:hover svg.lucide-sparkles path:nth-of-type(3) {
-  transform: scale(1.35);
+  transform: scale(1.14);
 }
 
 /* Settings Check Stamp Draw-In */
@@ -4880,27 +5459,27 @@ button:not(:disabled):is(:hover, :focus-visible) svg.lucide-pencil:not(.tool-ico
   animation: icon-check-draw 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 label.settings-row:is(:hover, :focus-within) .settings-stamp-box svg.lucide-check {
-  transform: scale(1.16);
+  transform: scale(1.04);
 }
 
 /* Landing Capability & Terminal Icons */
 .obsidian-cap-stage:is(:hover, .is-active) svg.lucide-pen-tool {
-  transform: translate(-1.2px, 1.2px) rotate(-14deg) scale(1.12);
+  transform: rotate(-12deg) scale(0.96);
 }
 .obsidian-cap-stage:is(:hover, .is-active) svg.lucide-sticky-note path:nth-of-type(2) {
-  transform: translate(-2px, -2px) scale(1.3);
+  transform: translate(-1px, -1px) scale(1.12);
 }
 .obsidian-cap-stage:is(:hover, .is-active) svg.lucide-layers path:nth-of-type(1) {
-  transform: translateY(-2.4px);
+  transform: translateY(-1.2px);
 }
 .obsidian-cap-stage:is(:hover, .is-active) svg.lucide-layers path:nth-of-type(3) {
-  transform: translateY(2px);
+  transform: translateY(1.2px);
 }
 .obsidian-demo-workbench:hover svg.lucide-terminal path:nth-of-type(2) {
-  transform: translateX(2.2px);
+  transform: translateX(1.2px);
 }
 .obsidian-demo-workbench:hover svg.lucide-terminal path:nth-of-type(1) {
-  transform: scaleX(1.2);
+  transform: scaleX(0.94);
 }
 
 @media (prefers-reduced-motion: reduce) {

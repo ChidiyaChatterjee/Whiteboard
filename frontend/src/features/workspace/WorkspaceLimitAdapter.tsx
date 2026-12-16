@@ -12,6 +12,7 @@ import { useCanvasStore } from '../../stores/canvasStore'
 import type { CanvasObject } from '../../types/canvas'
 import { fetchAccountBoards, upsertAccountBoard } from './boardApi'
 import { GUEST_MAX_BOARDS, GUEST_MAX_ELEMENTS_PER_BOARD } from './limits'
+import { AiAssistantDrawer } from '../ai-agent/components/AiAssistantDrawer'
 
 interface CanvasSnapshot {
   objects: CanvasObject[]
@@ -87,8 +88,10 @@ export function WorkspaceLimitAdapter({ children }: { children: ReactNode }) {
 
     let reverting = false
     let syncTimer: number | undefined
+    let lastObservedObjects = initial.objects
     const unsubscribe = useCanvasStore.subscribe((state) => {
-      if (reverting) return
+      if (reverting || state.objects === lastObservedObjects) return
+      lastObservedObjects = state.objects
 
       if (scope.mode === 'guest' && state.objects.length > GUEST_MAX_ELEMENTS_PER_BOARD) {
         reverting = true
@@ -187,6 +190,12 @@ export function WorkspaceLimitAdapter({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
+      {!isSharedView && (
+        <AiAssistantDrawer
+          scope={scope}
+          onGuestLimitExceeded={() => setElementLimitReached(true)}
+        />
+      )}
       {scope.mode === 'guest' && elementLimitReached && (
         <aside className="adapter-limit-banner" role="alert" aria-live="assertive">
           <div className="adapter-limit-copy">

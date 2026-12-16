@@ -574,4 +574,313 @@ describe('CanvasStage interactions', () => {
     useCanvasStore.getState().commitObjects([])
     expect(useCanvasStore.getState().objects).toEqual([])
   })
+
+  it('marquee-selects multiple shapes and connectors, moves them via group bounding interior, and supports atomic undo/redo', () => {
+    const boxA: CanvasObject = {
+      id: 'box-a',
+      type: 'rectangle',
+      x: 40,
+      y: 40,
+      width: 80,
+      height: 50,
+      rotation: 0,
+      fill: '#fff',
+      stroke: '#000',
+      strokeWidth: 2,
+    }
+    const connector: CanvasObject = {
+      id: 'conn-ab',
+      type: 'arrow',
+      x: 120,
+      y: 65,
+      width: 100,
+      height: 0,
+      rotation: 0,
+      fill: 'transparent',
+      stroke: '#000',
+      strokeWidth: 2,
+      points: [0, 0, 100, 0],
+      sourceId: 'box-a',
+      targetId: 'box-b',
+    }
+    const boxB: CanvasObject = {
+      id: 'box-b',
+      type: 'rectangle',
+      x: 220,
+      y: 40,
+      width: 80,
+      height: 50,
+      rotation: 0,
+      fill: '#fff',
+      stroke: '#000',
+      strokeWidth: 2,
+    }
+    const lockedInside: CanvasObject = {
+      id: 'locked-box',
+      type: 'rectangle',
+      x: 140,
+      y: 120,
+      width: 60,
+      height: 40,
+      rotation: 0,
+      fill: '#fff',
+      stroke: '#000',
+      strokeWidth: 2,
+      locked: true,
+    }
+    const outside: CanvasObject = {
+      id: 'outside-box',
+      type: 'rectangle',
+      x: 500,
+      y: 500,
+      width: 80,
+      height: 50,
+      rotation: 0,
+      fill: '#fff',
+      stroke: '#000',
+      strokeWidth: 2,
+    }
+
+    useCanvasStore.getState().reset([boxA, connector, boxB, lockedInside, outside])
+    useCanvasStore.getState().setActiveTool('select')
+
+    const { container } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    // Marquee drag over boxA, connector, boxB, lockedInside — excluding outside
+    fireEvent.pointerDown(canvas, { pointerId: 30, clientX: 20, clientY: 20, buttons: 1 })
+    fireEvent.pointerMove(canvas, { pointerId: 30, clientX: 320, clientY: 180, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 30, clientX: 320, clientY: 180 })
+
+    expect(useCanvasStore.getState().selectedIds).toEqual(['box-a', 'conn-ab', 'box-b'])
+
+    // Drag from empty interior inside group bounding box (x=170, y=130 doesn't hit connector or shapes)
+    fireEvent.pointerDown(canvas, { pointerId: 31, clientX: 170, clientY: 75, buttons: 1 })
+    fireEvent.pointerMove(canvas, { pointerId: 31, clientX: 220, clientY: 115, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 31, clientX: 220, clientY: 115 })
+
+    const moved = useCanvasStore.getState().objects
+    expect(moved.find((o) => o.id === 'box-a')).toMatchObject({ x: 90, y: 80 })
+    expect(moved.find((o) => o.id === 'conn-ab')).toMatchObject({ x: 170, y: 105, points: [0, 0, 100, 0] })
+    expect(moved.find((o) => o.id === 'box-b')).toMatchObject({ x: 270, y: 80 })
+    // Locked and unselected items stay put
+    expect(moved.find((o) => o.id === 'locked-box')).toMatchObject({ x: 140, y: 120 })
+    expect(moved.find((o) => o.id === 'outside-box')).toMatchObject({ x: 500, y: 500 })
+
+    // Undo restores all moved diagram items in one step
+    useCanvasStore.getState().undo()
+    expect(useCanvasStore.getState().objects.find((o) => o.id === 'box-a')).toMatchObject({ x: 40, y: 40 })
+    expect(useCanvasStore.getState().objects.find((o) => o.id === 'conn-ab')).toMatchObject({ x: 120, y: 65 })
+    expect(useCanvasStore.getState().objects.find((o) => o.id === 'box-b')).toMatchObject({ x: 220, y: 40 })
+
+    useCanvasStore.getState().redo()
+    expect(useCanvasStore.getState().objects.find((o) => o.id === 'box-a')).toMatchObject({ x: 90, y: 80 })
+
+    // Click outside to deselect
+    fireEvent.pointerDown(canvas, { pointerId: 32, clientX: 10, clientY: 10, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 32, clientX: 10, clientY: 10 })
+    expect(useCanvasStore.getState().selectedIds).toEqual([])
+  })
+
+  it('supports Shift-click multi-selection, Ctrl+G grouping, and Ctrl+Shift+G ungrouping', () => {
+    const first: CanvasObject = {
+      id: 'first',
+      type: 'rectangle',
+      x: 20,
+      y: 20,
+      width: 60,
+      height: 40,
+      rotation: 0,
+      fill: '#fff',
+      stroke: '#000',
+      strokeWidth: 2,
+    }
+    const second: CanvasObject = {
+      id: 'second',
+      type: 'rectangle',
+      x: 120,
+      y: 20,
+      width: 60,
+      height: 40,
+      rotation: 0,
+      fill: '#fff',
+      stroke: '#000',
+      strokeWidth: 2,
+    }
+    useCanvasStore.getState().reset([first, second])
+    useCanvasStore.getState().setActiveTool('select')
+
+    const { container } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    // Click first, then Shift+click second
+    fireEvent.pointerDown(canvas, { pointerId: 40, clientX: 40, clientY: 40, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 40, clientX: 40, clientY: 40 })
+    fireEvent.pointerDown(canvas, { pointerId: 41, clientX: 140, clientY: 40, buttons: 1, shiftKey: true })
+    fireEvent.pointerUp(canvas, { pointerId: 41, clientX: 140, clientY: 40, shiftKey: true })
+    expect(useCanvasStore.getState().selectedIds).toEqual(['first', 'second'])
+
+    // Group with Ctrl+G
+    fireEvent.keyDown(window, { key: 'g', ctrlKey: true })
+    expect(useCanvasStore.getState().objects[0].groupId).toBeTruthy()
+    expect(useCanvasStore.getState().objects[1].groupId).toBe(useCanvasStore.getState().objects[0].groupId)
+
+    // Clear selection, click first -> whole group becomes selected and moves together
+    act(() => {
+      useCanvasStore.getState().clearSelection()
+    })
+    fireEvent.pointerDown(canvas, { pointerId: 42, clientX: 40, clientY: 40, buttons: 1 })
+    fireEvent.pointerMove(canvas, { pointerId: 42, clientX: 60, clientY: 50, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 42, clientX: 60, clientY: 50 })
+
+    expect(useCanvasStore.getState().selectedIds).toEqual(['first', 'second'])
+    expect(useCanvasStore.getState().objects[0]).toMatchObject({ x: 40, y: 30 })
+    expect(useCanvasStore.getState().objects[1]).toMatchObject({ x: 140, y: 30 })
+
+    // Ungroup with Ctrl+Shift+G -> clicking first selects only first
+    fireEvent.keyDown(window, { key: 'G', ctrlKey: true, shiftKey: true })
+    act(() => {
+      useCanvasStore.getState().clearSelection()
+    })
+    fireEvent.pointerDown(canvas, { pointerId: 43, clientX: 50, clientY: 40, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 43, clientX: 50, clientY: 40 })
+    expect(useCanvasStore.getState().selectedIds).toEqual(['first'])
+  })
+
+  it('preserves default sticky rendering and renders custom sticky colors and typography across moves', () => {
+    const fillRect = vi.fn()
+    const fillText = vi.fn()
+    const fontsObserved: string[] = []
+    const fillStylesObserved: string[] = []
+
+    let currentFont = ''
+    let currentFill = ''
+    const mockContext: Record<string, unknown> = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      setTransform: vi.fn(),
+      clearRect: vi.fn(),
+      fillRect: (...args: unknown[]) => {
+        fillStylesObserved.push(currentFill)
+        fillRect(...args)
+      },
+      strokeRect: vi.fn(),
+      beginPath: vi.fn(),
+      rect: vi.fn(),
+      clip: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+      rotate: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      setLineDash: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      closePath: vi.fn(),
+      ellipse: vi.fn(),
+      measureText: (val: string) => ({ width: val.length * 7 }),
+      fillText: (...args: unknown[]) => {
+        fontsObserved.push(currentFont)
+        fillStylesObserved.push(currentFill)
+        fillText(...args)
+      },
+      lineWidth: 1,
+      lineCap: 'round',
+      lineJoin: 'round',
+      globalAlpha: 1,
+      strokeStyle: '',
+      textAlign: 'left',
+      textBaseline: 'top',
+    }
+    Object.defineProperty(mockContext, 'font', {
+      get: () => currentFont,
+      set: (value: string) => {
+        currentFont = value
+      },
+    })
+    Object.defineProperty(mockContext, 'fillStyle', {
+      get: () => currentFill,
+      set: (value: string) => {
+        currentFill = value
+      },
+    })
+
+    const rafCallbacks: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb)
+      return rafCallbacks.length
+    })
+    vi.stubGlobal('cancelAnimationFrame', vi.fn())
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      mockContext as unknown as CanvasRenderingContext2D,
+    )
+
+    const legacyNote: CanvasObject = {
+      id: 'legacy-sticky',
+      type: 'sticky',
+      x: 40,
+      y: 40,
+      width: 180,
+      height: 140,
+      rotation: 0,
+      fill: '#E9C86A',
+      stroke: '#E9C86A',
+      strokeWidth: 2,
+      text: 'Legacy note',
+    }
+    const customNote: CanvasObject = {
+      id: 'styled-sticky',
+      type: 'sticky',
+      x: 260,
+      y: 40,
+      width: 210,
+      height: 140,
+      rotation: 0,
+      fill: '#D8E8FA',
+      stroke: '#D8E8FA',
+      strokeWidth: 2,
+      text: 'Custom note',
+      textColor: '#102A43',
+      fontSize: 20,
+      textAlign: 'center',
+      fontWeight: 'bold',
+      fontStyle: 'italic',
+    }
+
+    useCanvasStore.getState().reset([legacyNote, customNote])
+    useCanvasStore.getState().setActiveTool('select')
+
+    const { container } = render(<CanvasStage />)
+    const canvas = container.querySelector('canvas')
+    if (!canvas) throw new Error('CanvasStage did not render its canvas.')
+
+    rafCallbacks.at(-1)?.(16)
+
+    expect(fontsObserved).toContain('16px Caveat')
+    expect(fontsObserved).toContain('italic bold 20px Caveat')
+    expect(fillStylesObserved).toContain('#E9C86A')
+    expect(fillStylesObserved).toContain('#20211F')
+    expect(fillStylesObserved).toContain('#D8E8FA')
+    expect(fillStylesObserved).toContain('#102A43')
+
+    // Drag custom sticky note and confirm all styling props remain intact
+    fireEvent.pointerDown(canvas, { pointerId: 50, clientX: 300, clientY: 90, buttons: 1 })
+    fireEvent.pointerMove(canvas, { pointerId: 50, clientX: 340, clientY: 120, buttons: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 50, clientX: 340, clientY: 120 })
+
+    const moved = useCanvasStore.getState().objects.find((item) => item.id === 'styled-sticky')
+    expect(moved).toMatchObject({
+      x: 300,
+      y: 70,
+      fill: '#D8E8FA',
+      textColor: '#102A43',
+      fontSize: 20,
+      textAlign: 'center',
+      fontWeight: 'bold',
+      fontStyle: 'italic',
+    })
+  })
 })
